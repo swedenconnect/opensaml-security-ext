@@ -17,9 +17,14 @@ package se.swedenconnect.opensaml;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.opensaml.core.config.ConfigurationService;
 import org.opensaml.core.xml.XMLRuntimeException;
+import org.opensaml.core.xml.config.XMLObjectProviderRegistrySupport;
 import org.opensaml.core.xml.util.XMLObjectSupport;
 import org.opensaml.saml.saml2.core.Issuer;
+import org.opensaml.xmlsec.config.DecryptionParserPool;
+
+import net.shibboleth.shared.xml.impl.BasicParserPool;
 
 import se.swedenconnect.opensaml.xmlsec.config.SAML2IntSecurityConfiguration;
 
@@ -51,6 +56,52 @@ public class OpenSAMLInitializerTest {
       // Now, it should work
       XMLObjectSupport.buildXMLObject(Issuer.DEFAULT_ELEMENT_NAME);
     });
+
+    // The global and decryption parser pools should use the element attribute limit
+    final BasicParserPool globalPool = (BasicParserPool) XMLObjectProviderRegistrySupport.getParserPool();
+    Assertions.assertEquals(OpenSAMLInitializer.DEFAULT_ELEMENT_ATTRIBUTE_LIMIT,
+        globalPool.getBuilderAttributes().get("jdk.xml.elementAttributeLimit"));
+
+    final BasicParserPool decryptionPool =
+        (BasicParserPool) ConfigurationService.get(DecryptionParserPool.class).getParserPool();
+    Assertions.assertEquals(OpenSAMLInitializer.DEFAULT_ELEMENT_ATTRIBUTE_LIMIT,
+        decryptionPool.getBuilderAttributes().get("jdk.xml.elementAttributeLimit"));
+  }
+
+  @Test
+  public void testDefaultParserPoolLimits() throws Exception {
+    final String limit = System.getProperty(OpenSAMLInitializer.ELEMENT_ATTRIBUTE_LIMIT_PROPERTY);
+    final String depth = System.getProperty(OpenSAMLInitializer.MAX_ELEMENT_DEPTH_PROPERTY);
+    try {
+      System.clearProperty(OpenSAMLInitializer.ELEMENT_ATTRIBUTE_LIMIT_PROPERTY);
+      System.clearProperty(OpenSAMLInitializer.MAX_ELEMENT_DEPTH_PROPERTY);
+
+      BasicParserPool pool = (BasicParserPool) OpenSAMLInitializer.createDefaultParserPool();
+      Assertions.assertEquals(OpenSAMLInitializer.DEFAULT_ELEMENT_ATTRIBUTE_LIMIT,
+          pool.getBuilderAttributes().get("jdk.xml.elementAttributeLimit"));
+      Assertions.assertEquals(OpenSAMLInitializer.DEFAULT_MAX_ELEMENT_DEPTH,
+          pool.getBuilderAttributes().get("jdk.xml.maxElementDepth"));
+
+      System.setProperty(OpenSAMLInitializer.ELEMENT_ATTRIBUTE_LIMIT_PROPERTY, "200");
+      System.setProperty(OpenSAMLInitializer.MAX_ELEMENT_DEPTH_PROPERTY, "50");
+
+      pool = (BasicParserPool) OpenSAMLInitializer.createDefaultParserPool();
+      Assertions.assertEquals(200, pool.getBuilderAttributes().get("jdk.xml.elementAttributeLimit"));
+      Assertions.assertEquals(50, pool.getBuilderAttributes().get("jdk.xml.maxElementDepth"));
+    }
+    finally {
+      restoreProperty(OpenSAMLInitializer.ELEMENT_ATTRIBUTE_LIMIT_PROPERTY, limit);
+      restoreProperty(OpenSAMLInitializer.MAX_ELEMENT_DEPTH_PROPERTY, depth);
+    }
+  }
+
+  private static void restoreProperty(final String name, final String value) {
+    if (value == null) {
+      System.clearProperty(name);
+    }
+    else {
+      System.setProperty(name, value);
+    }
   }
 
 }
