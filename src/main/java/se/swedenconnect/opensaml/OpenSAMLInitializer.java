@@ -18,6 +18,7 @@ package se.swedenconnect.opensaml;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.opensaml.core.config.ConfigurationProperties;
 import org.opensaml.core.config.ConfigurationService;
 import org.opensaml.core.config.InitializationService;
 import org.opensaml.core.xml.config.XMLObjectProviderRegistry;
@@ -38,6 +39,22 @@ public class OpenSAMLInitializer {
 
   /** Logger instance. */
   private static final Logger log = LoggerFactory.getLogger(OpenSAMLInitializer.class);
+
+  /** OpenSAML property for the maximum number of attributes on an XML element. */
+  public static final String ELEMENT_ATTRIBUTE_LIMIT_PROPERTY = "opensaml.config.xml.elementAttributeLimit";
+
+  /** OpenSAML property for the maximum number of attributes on an XML element in decrypted content. */
+  public static final String DECRYPTION_ELEMENT_ATTRIBUTE_LIMIT_PROPERTY =
+      "opensaml.config.xml.decryption.elementAttributeLimit";
+
+  /** OpenSAML property for the maximum XML element depth. */
+  public static final String MAX_ELEMENT_DEPTH_PROPERTY = "opensaml.config.xml.maxElementDepth";
+
+  /** The default maximum number of attributes on an XML element. */
+  public static final int DEFAULT_ELEMENT_ATTRIBUTE_LIMIT = 100;
+
+  /** The default maximum XML element depth (same as OpenSAML's default). */
+  public static final int DEFAULT_MAX_ELEMENT_DEPTH = 25;
 
   /** Whether OpenSAML already has been initialized. */
   private boolean initialized;
@@ -84,6 +101,11 @@ public class OpenSAMLInitializer {
    * before OpenSAML is initialized ({@link InitializationService#initialize()}. After OpenSAML has been initialized,
    * all {@link OpenSAMLInitializerConfig#postInitialize()} methods are invoked.
    * </p>
+   * <p>
+   * If the system properties {@value #ELEMENT_ATTRIBUTE_LIMIT_PROPERTY} and
+   * {@value #DECRYPTION_ELEMENT_ATTRIBUTE_LIMIT_PROPERTY} are not set when OpenSAML is initialized, they are set to
+   * {@value #DEFAULT_ELEMENT_ATTRIBUTE_LIMIT}.
+   * </p>
    *
    * @param customConfigs
    *          custom configuration of OpenSAML
@@ -104,6 +126,10 @@ public class OpenSAMLInitializer {
         log.debug("preInitialize for configurer '{}' was successfully executed", config.getName());
       }
     }
+
+    setDefaultSystemProperty(ELEMENT_ATTRIBUTE_LIMIT_PROPERTY, String.valueOf(DEFAULT_ELEMENT_ATTRIBUTE_LIMIT));
+    setDefaultSystemProperty(DECRYPTION_ELEMENT_ATTRIBUTE_LIMIT_PROPERTY,
+        String.valueOf(DEFAULT_ELEMENT_ATTRIBUTE_LIMIT));
 
     log.debug("Initializing OpenSAML library...");
 
@@ -155,12 +181,37 @@ public class OpenSAMLInitializer {
   }
 
   /**
+   * Sets a system property if it is not already set.
+   *
+   * @param name the property name
+   * @param value the value to set
+   */
+  private static void setDefaultSystemProperty(final String name, final String value) {
+    if (System.getProperty(name) == null) {
+      log.debug("Setting system property '{}' to '{}'", name, value);
+      System.setProperty(name, value);
+    }
+  }
+
+  /**
    * Creates a basic parser pool with default settings.
+   * <p>
+   * The element attribute limit and maximum element depth are read from the OpenSAML configuration properties
+   * {@value #ELEMENT_ATTRIBUTE_LIMIT_PROPERTY} and {@value #MAX_ELEMENT_DEPTH_PROPERTY}. If not set,
+   * {@value #DEFAULT_ELEMENT_ATTRIBUTE_LIMIT} and {@value #DEFAULT_MAX_ELEMENT_DEPTH} are used.
+   * </p>
    *
    * @return the default parser pool
    * @throws ComponentInitializationException for init errors
    */
   public static ParserPool createDefaultParserPool() throws ComponentInitializationException {
+    final ConfigurationProperties props = ConfigurationService.getConfigurationProperties();
+    final Map<String, Object> builderAttributes = new HashMap<>();
+    builderAttributes.put("jdk.xml.elementAttributeLimit", Integer.valueOf(
+        props.getProperty(ELEMENT_ATTRIBUTE_LIMIT_PROPERTY, String.valueOf(DEFAULT_ELEMENT_ATTRIBUTE_LIMIT))));
+    builderAttributes.put("jdk.xml.maxElementDepth", Integer.valueOf(
+        props.getProperty(MAX_ELEMENT_DEPTH_PROPERTY, String.valueOf(DEFAULT_MAX_ELEMENT_DEPTH))));
+
     final BasicParserPool basicParserPool = new BasicParserPool();
     basicParserPool.setMaxPoolSize(100);
     basicParserPool.setCoalescing(true);
@@ -168,6 +219,7 @@ public class OpenSAMLInitializer {
     basicParserPool.setIgnoreElementContentWhitespace(true);
     basicParserPool.setNamespaceAware(true);
     basicParserPool.setBuilderFeatures(builderFeatures);
+    basicParserPool.setBuilderAttributes(builderAttributes);
     basicParserPool.initialize();
     return basicParserPool;
   }
