@@ -23,6 +23,7 @@ import org.opensaml.saml.saml2.core.Issuer;
 import org.opensaml.security.credential.UsageType;
 import org.opensaml.security.x509.BasicX509Credential;
 import org.opensaml.security.x509.X509Credential;
+import org.opensaml.xmlsec.DecryptionParameters;
 import org.opensaml.xmlsec.EncryptionParameters;
 import org.opensaml.xmlsec.EncryptionParametersResolver;
 import org.opensaml.xmlsec.config.impl.DefaultSecurityConfigurationBootstrap;
@@ -39,6 +40,8 @@ import org.springframework.core.io.ClassPathResource;
 import se.swedenconnect.opensaml.OpenSAMLTestBase;
 import se.swedenconnect.opensaml.xmlsec.config.SAML2IntSecurityConfiguration;
 
+import java.security.Key;
+import java.security.interfaces.RSAPublicKey;
 import java.util.Arrays;
 import java.util.List;
 
@@ -152,6 +155,50 @@ public class Pkcs11DecrypterTest extends OpenSAMLTestBase {
 
     Assertions.assertEquals(VALUE, decryptedObject.getValue(),
         String.format("Expected '%s' as decrypted message", VALUE));
+  }
+
+  @Test
+  public void testRsa15KeyNotHandledAsOaep() throws Exception {
+
+    // Create the XML object that should be encrypted.
+    final Issuer encryptedObject = (Issuer) XMLObjectSupport.buildXMLObject(Issuer.DEFAULT_ELEMENT_NAME);
+    encryptedObject.setValue(VALUE);
+
+    // Load credentials ...
+    //
+    final X509Credential rsaCredential = OpenSAMLTestBase.loadKeyStoreCredential(
+        new ClassPathResource("rsakey.jks").getInputStream(), "Test1234", "key1", "Test1234");
+    final BasicX509Credential rsaPeerCredential = new BasicX509Credential(rsaCredential.getEntityCertificate());
+    rsaPeerCredential.setUsageType(UsageType.ENCRYPTION);
+
+    // RSA 1.5 is black-listed in the default OpenSAML config, so we allow it.
+    final BasicEncryptionConfiguration config =
+        DefaultSecurityConfigurationBootstrap.buildDefaultEncryptionConfiguration();
+    config.setExcludedAlgorithms(List.of());
+    config.setKeyTransportEncryptionAlgorithms(List.of(EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSA15));
+    config.setKeyTransportEncryptionCredentials(List.of(rsaPeerCredential));
+
+    final EncryptionParametersResolver resolver = new BasicEncryptionParametersResolver();
+    final EncryptionParameters params =
+        resolver.resolveSingle(new CriteriaSet(new EncryptionConfigurationCriterion(config)));
+
+    Assertions.assertEquals(EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSA15,
+        params.getKeyTransportEncryptionAlgorithm());
+
+    final EncryptedData encryptedData = new org.opensaml.xmlsec.encryption.support.Encrypter().encryptElement(
+        encryptedObject, new DataEncryptionParameters(params), new KeyEncryptionParameters(params, "recipient"));
+
+    final DecryptionParameters decryptionParameters = DecryptionUtils.createDecryptionParameters(rsaCredential);
+    decryptionParameters.setExcludedAlgorithms(List.of());
+    final Pkcs11Decrypter decrypter = new Pkcs11Decrypter(decryptionParameters);
+    decrypter.setTestMode(true);
+
+    // The workaround is only for RSA-OAEP. An RSA 1.5 encrypted key must be decrypted the normal way.
+    final Key key = decrypter.decryptKey(encryptedData.getKeyInfo().getEncryptedKeys().get(0),
+        encryptedData.getEncryptionMethod().getAlgorithm(), rsaCredential.getPrivateKey(),
+        ((RSAPublicKey) rsaCredential.getPublicKey()).getModulus().bitLength());
+
+    Assertions.assertEquals("AES", key.getAlgorithm());
   }
 
 }
