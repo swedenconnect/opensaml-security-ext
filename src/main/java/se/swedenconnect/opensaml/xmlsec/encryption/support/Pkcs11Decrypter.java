@@ -143,7 +143,7 @@ public class Pkcs11Decrypter extends Decrypter {
       @Nonnull final Key kek) throws DecryptionException {
 
     if (kek != null) {
-      if (isRSAOAEP.test(encryptedKey) && this.testMode || isP11PrivateKey(kek)) {
+      if (this.useOaepWorkaround(encryptedKey, kek)) {
         // Work-around for OAEP padding - we don't know the keysize since we only have
         // a private key object from the HSM ... So, we'll have to list all possible credentials ...
         //
@@ -222,7 +222,9 @@ public class Pkcs11Decrypter extends Decrypter {
   }
 
   /**
-   * Decrypts the key (work-around for OAEP padding).
+   * Decrypts the key (work-around for OAEP padding). If the key is not encrypted using RSA-OAEP, or the key encryption
+   * key is not a PKCS#11 key (and test mode is not active), the call is passed on to
+   * {@link Decrypter#decryptKey(EncryptedKey, String, Key)}.
    *
    * @param encryptedKey encrypted key element containing the encrypted key to be decrypted
    * @param algorithm the algorithm associated with the decrypted key
@@ -235,7 +237,7 @@ public class Pkcs11Decrypter extends Decrypter {
   protected Key decryptKey(@Nonnull final EncryptedKey encryptedKey, @Nonnull final String algorithm,
       @Nonnull final Key kek, final int keysize) throws DecryptionException {
 
-    if (!(this.testMode || isP11PrivateKey(kek))) {
+    if (!this.useOaepWorkaround(encryptedKey, kek)) {
       return super.decryptKey(encryptedKey, algorithm, kek);
     }
 
@@ -410,6 +412,18 @@ public class Pkcs11Decrypter extends Decrypter {
    */
   public void setTestMode(final boolean testMode) {
     this.testMode = testMode;
+  }
+
+  /**
+   * Predicate that tells whether the OAEP workaround should be used, that is, if the key is encrypted using RSA-OAEP and
+   * the key encryption key is a PKCS#11 key (or test mode is active).
+   *
+   * @param encryptedKey the encrypted key
+   * @param kek the key encryption key
+   * @return {@code true} if the workaround should be used, and {@code false} otherwise
+   */
+  private boolean useOaepWorkaround(final EncryptedKey encryptedKey, final Key kek) {
+    return isRSAOAEP.test(encryptedKey) && (this.testMode || isP11PrivateKey(kek));
   }
 
   /**

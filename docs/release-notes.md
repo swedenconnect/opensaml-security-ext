@@ -18,6 +18,8 @@
 
 - A `SAMLObjectDecrypter` created from credentials now follows the algorithm rules of the installed decryption configuration. Before, it accepted all algorithms. Note that this means that RSA 1.5 key transport is no longer accepted by default. To allow it, call `setBlacklistedAlgorithms(Collections.emptyList())` on the decrypter. See [#119](https://github.com/swedenconnect/opensaml-security-ext/issues/119).
 
+- Fixed decryption with HSM keys of messages where the key is encrypted with RSA 1.5, when the PKCS#11 workaround is enabled. See [#120](https://github.com/swedenconnect/opensaml-security-ext/issues/120).
+
 ### 4.2.3
 
 **Date:** 2026-10-30
