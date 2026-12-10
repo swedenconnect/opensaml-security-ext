@@ -15,8 +15,15 @@
  */
 package se.swedenconnect.opensaml.xmlsec.signature.support.provider;
 
+import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.ServiceConfigurationError;
+import java.util.ServiceLoader;
 
 import net.shibboleth.shared.logic.ConstraintViolationException;
 import org.opensaml.core.config.InitializationException;
@@ -74,7 +81,7 @@ public class ExtendedSignerProviderInitializer implements Initializer {
     try {
       defaultLoader = Thread.currentThread().getContextClassLoader();
 
-      final URLClassLoader customLoader = new URLClassLoader(new URL[] { jarPath },
+      final URLClassLoader customLoader = new ProviderFirstClassLoader(jarPath,
           defaultLoader != null ? defaultLoader : ClassLoader.getSystemClassLoader());
 
       Thread.currentThread().setContextClassLoader(customLoader);
@@ -85,8 +92,17 @@ public class ExtendedSignerProviderInitializer implements Initializer {
       catch (final ConstraintViolationException | NullPointerException | SignatureException expected) {
         // We expect ConstraintViolationException ...
       }
-      log.info("{} has now been cached as the signer provider used by the {} class",
-          ExtendedSignerProvider.class.getName(), Signer.class.getName());
+
+      final String provider = getFirstSignerProvider(customLoader);
+      if (ExtendedSignerProvider.class.getName().equals(provider)) {
+        log.info("{} has now been cached as the signer provider used by the {} class",
+            ExtendedSignerProvider.class.getName(), Signer.class.getName());
+      }
+      else {
+        log.warn("{} could not be installed as the signer provider used by the {} class, {} will be used - "
+                + "RSA-PSS signing with PKCS#11 keys will not work",
+            ExtendedSignerProvider.class.getName(), Signer.class.getName(), provider);
+      }
     }
     catch (final SecurityException e) {
       log.error("Failed to modify classpath for installation of extended signer provider", e);
@@ -100,6 +116,68 @@ public class ExtendedSignerProviderInitializer implements Initializer {
         catch (final SecurityException ignored) {
         }
       }
+    }
+  }
+
+  /**
+   * Returns the class name of the {@link SignerProvider} that {@link Signer} picks when the supplied class loader is
+   * the context class loader, that is, the first provider found by the service loader.
+   *
+   * @param loader the class loader
+   * @return the class name of the first provider, or {@code null} if no provider is found
+   */
+  private static String getFirstSignerProvider(final ClassLoader loader) {
+    try {
+      return ServiceLoader.load(SignerProvider.class, loader).stream()
+          .findFirst()
+          .map(p -> p.type().getName())
+          .orElse(null);
+    }
+    catch (final ServiceConfigurationError e) {
+      log.debug("Failed to list signer providers", e);
+      return null;
+    }
+  }
+
+  /**
+   * A class loader that returns this library's service file for {@link SignerProvider} before the service files found
+   * by the parent class loader. This makes {@link ServiceLoader}, and thereby {@link Signer}, find
+   * {@link ExtendedSignerProvider} first, no matter the order of the classpath. All other resources and classes are
+   * loaded as usual.
+   */
+  static final class ProviderFirstClassLoader extends URLClassLoader {
+
+    /** The name of the service file for {@link SignerProvider}. */
+    private static final String SERVICE_FILE = "META-INF/services/" + SignerProvider.class.getName();
+
+    /**
+     * Constructor.
+     *
+     * @param jarPath the location of this library (JAR file or classes directory)
+     * @param parent the parent class loader
+     */
+    ProviderFirstClassLoader(final URL jarPath, final ClassLoader parent) {
+      super(new URL[] { jarPath }, parent);
+    }
+
+    /**
+     * For the {@link SignerProvider} service file, the files found at this loader's location are returned first,
+     * followed by the files found by the parent class loader (without duplicates). For all other resources, the
+     * default behaviour applies.
+     */
+    @Override
+    public Enumeration<URL> getResources(final String name) throws IOException {
+      if (!SERVICE_FILE.equals(name)) {
+        return super.getResources(name);
+      }
+      final Map<String, URL> urls = new LinkedHashMap<>();
+      for (final URL url : Collections.list(this.findResources(name))) {
+        urls.putIfAbsent(url.toExternalForm(), url);
+      }
+      for (final URL url : Collections.list(this.getParent().getResources(name))) {
+        urls.putIfAbsent(url.toExternalForm(), url);
+      }
+      return Collections.enumeration(urls.values());
     }
   }
 

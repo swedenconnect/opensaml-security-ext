@@ -14,6 +14,8 @@
 
 - The default maximum number of attributes allowed on an XML element is raised from 30 to 100. It can be changed with the system property `opensaml.config.xml.elementAttributeLimit` (and `opensaml.config.xml.decryption.elementAttributeLimit` for decrypted content).
 
+- Fixed a problem where RSA-PSS signing with HSM keys could fail, depending on the order of the JAR files on the classpath. See [#118](https://github.com/swedenconnect/opensaml-security-ext/issues/118).
+
 ### 4.2.3
 
 **Date:** 2026-10-30
