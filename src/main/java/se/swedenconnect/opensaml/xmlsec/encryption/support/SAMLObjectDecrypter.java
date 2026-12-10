@@ -61,6 +61,10 @@ public class SAMLObjectDecrypter {
 
   /**
    * Constructor given the credential to use to decrypt the messages (certificate or key pair).
+   * <p>
+   * The excluded and included algorithms are taken from the installed {@link DecryptionConfiguration}. They may be
+   * changed using {@link #setBlacklistedAlgorithms(Collection)} and {@link #setWhitelistedAlgorithms(Collection)}.
+   * </p>
    *
    * @param decryptionCredential decryption credential
    */
@@ -71,6 +75,10 @@ public class SAMLObjectDecrypter {
   /**
    * Constructor accepting several credentials (certificates or key pairs) to be used when decrypting. This may be
    * useful after a key rollover.
+   * <p>
+   * The excluded and included algorithms are taken from the installed {@link DecryptionConfiguration}. They may be
+   * changed using {@link #setBlacklistedAlgorithms(Collection)} and {@link #setWhitelistedAlgorithms(Collection)}.
+   * </p>
    *
    * @param decryptionCredentials decryption credentials
    */
@@ -78,10 +86,6 @@ public class SAMLObjectDecrypter {
     Constraint.isNotEmpty(decryptionCredentials, "At least one credential must be supplied to SAMLObjectDecrypter");
     this.parameters = DecryptionUtils.createDecryptionParameters(
         decryptionCredentials.toArray(Credential[]::new));
-
-    // Should be assigned explicitly
-    this.parameters.setExcludedAlgorithms(Collections.emptyList());
-    this.parameters.setIncludedAlgorithms(Collections.emptyList());
   }
 
   /**

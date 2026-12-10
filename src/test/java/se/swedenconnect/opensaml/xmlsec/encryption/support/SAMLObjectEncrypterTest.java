@@ -214,9 +214,14 @@ public class SAMLObjectEncrypterTest extends OpenSAMLTestBase {
     Assertions.assertEquals(EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSA15,
         encryptedData.getKeyInfo().getEncryptedKeys().get(0).getEncryptionMethod().getAlgorithm());
 
+    // RSA 1.5 is black-listed in the default OpenSAML config, so the decrypter must allow it explicitly.
+    Assertions.assertThrows(DecryptionException.class,
+        () -> this.decrypt(encryptedData, new ClassPathResource("credentials/litsec_auth.jks"), "secret",
+            "litsec_ab"));
+
     final String decryptedMsg =
         this.decrypt(encryptedData, new ClassPathResource("credentials/litsec_auth.jks"), "secret",
-            "litsec_ab");
+            "litsec_ab", true);
 
     Assertions.assertEquals(CONTENTS, decryptedMsg);
   }
@@ -396,10 +401,18 @@ public class SAMLObjectEncrypterTest extends OpenSAMLTestBase {
 
   private String decrypt(final EncryptedData encrypted, final Resource jks, final String password, final String alias)
       throws Exception {
+    return this.decrypt(encrypted, jks, password, alias, false);
+  }
+
+  private String decrypt(final EncryptedData encrypted, final Resource jks, final String password, final String alias,
+      final boolean allowAllAlgorithms) throws Exception {
     final KeyStore keyStore = loadKeyStore(jks.getInputStream(), password, "JKS");
     final Credential cred = new KeyStoreX509CredentialAdapter(keyStore, alias, password.toCharArray());
 
     final SAMLObjectDecrypter decrypter = new SAMLObjectDecrypter(cred);
+    if (allowAllAlgorithms) {
+      decrypter.setBlacklistedAlgorithms(Collections.emptyList());
+    }
     final XSString str = decrypter.decrypt(encrypted, XSString.class);
     return str.getValue();
   }
