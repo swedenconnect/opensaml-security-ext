@@ -16,6 +16,8 @@
 
 - Fixed a problem where RSA-PSS signing with HSM keys could fail, depending on the order of the JAR files on the classpath. See [#118](https://github.com/swedenconnect/opensaml-security-ext/issues/118).
 
+- A `SAMLObjectDecrypter` created from credentials now follows the algorithm rules of the installed decryption configuration. Before, it accepted all algorithms. Note that this means that RSA 1.5 key transport is no longer accepted by default. To allow it, call `setBlacklistedAlgorithms(Collections.emptyList())` on the decrypter. See [#119](https://github.com/swedenconnect/opensaml-security-ext/issues/119).
+
 ### 4.2.3
 
 **Date:** 2026-10-30
