@@ -26,6 +26,8 @@
 
 - RSA-OAEP decryption with HSM keys no longer reveals, through its errors or its timing, which padding check failed. See [#123](https://github.com/swedenconnect/opensaml-security-ext/issues/123).
 
+- Fixed RSA-OAEP decryption with HSM keys when MGF1 with SHA-224 is used. See [#124](https://github.com/swedenconnect/opensaml-security-ext/issues/124).
+
 ### 4.2.3
 
 **Date:** 2026-10-30
