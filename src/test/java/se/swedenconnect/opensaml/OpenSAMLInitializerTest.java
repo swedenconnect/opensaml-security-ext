@@ -24,6 +24,7 @@ import org.opensaml.core.xml.util.XMLObjectSupport;
 import org.opensaml.saml.saml2.core.Issuer;
 import org.opensaml.xmlsec.config.DecryptionParserPool;
 
+import net.shibboleth.shared.codec.Base64Support;
 import net.shibboleth.shared.xml.ParserPool;
 import net.shibboleth.shared.xml.impl.BasicParserPool;
 
@@ -94,6 +95,19 @@ public class OpenSAMLInitializerTest {
       restoreProperty(OpenSAMLInitializer.ELEMENT_ATTRIBUTE_LIMIT_PROPERTY, limit);
       restoreProperty(OpenSAMLInitializer.MAX_ELEMENT_DEPTH_PROPERTY, depth);
     }
+  }
+
+  @Test
+  public void testBase64SanitizeWhitespace() throws Exception {
+    OpenSAMLInitializer.getInstance().initialize(
+        new OpenSAMLSecurityDefaultsConfig(new SAML2IntSecurityConfiguration()),
+        new OpenSAMLSecurityExtensionConfig());
+
+    Assertions.assertEquals("true", System.getProperty(Base64Support.SANITIZE_WHITESPACE_PROPERTY_NAME));
+    Assertions.assertTrue(Base64Support.sanitize);
+
+    // Base64 values with line breaks, as in XML, can be decoded
+    Assertions.assertArrayEquals(new byte[] { 1, 2, 3, 4, 5, 6 }, Base64Support.decode("AQID\nBAUG"));
   }
 
   @Test

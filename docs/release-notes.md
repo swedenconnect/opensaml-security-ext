@@ -30,6 +30,8 @@
 
 - The test mode of the RSA-PSS signing workaround no longer produces invalid signatures for other RSA algorithms. See [#125](https://github.com/swedenconnect/opensaml-security-ext/issues/125).
 
+- The library now uses commons-codec 1.23.0. To make Base64 decoding work with this version, `OpenSAMLInitializer` sets the system property `net.shibboleth.shared.codec.base64.sanitizeWhitespace` to `true` if it is not already set. it is recommended to set this property at JVM startup. See the README and [#137](https://github.com/swedenconnect/opensaml-security-ext/issues/137).
+
 ### 4.2.3
 
 **Date:** 2026-10-30
