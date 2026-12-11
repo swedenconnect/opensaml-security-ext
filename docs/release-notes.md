@@ -20,6 +20,8 @@
 
 - Fixed decryption with HSM keys of messages where the key is encrypted with RSA 1.5, when the PKCS#11 workaround is enabled. See [#120](https://github.com/swedenconnect/opensaml-security-ext/issues/120).
 
+- Encryption for EC keys now always uses key wrap, also when no security configuration profile is installed or when a custom profile is used. See [#121](https://github.com/swedenconnect/opensaml-security-ext/issues/121).
+
 ### 4.2.3
 
 **Date:** 2026-10-30

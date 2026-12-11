@@ -189,18 +189,14 @@ public class ExtendedDefaultSecurityConfigurationBootstrap extends DefaultSecuri
 
     final Map<String, KeyAgreementEncryptionConfiguration> keyAgreementEncryptionConfigurations =
         new HashMap<>(updatedConfig.getKeyAgreementConfigurations());
+    // Always create a new EC configuration, so that the one held by the supplied configuration is never modified.
     final KeyAgreementEncryptionConfiguration ecConf = keyAgreementEncryptionConfigurations.get("EC");
-    if (ecConf instanceof final SAMLMetadataKeyAgreementEncryptionConfiguration samlKeyAgreementConf) {
-      samlKeyAgreementConf.setMetadataUseKeyWrap(SAMLMetadataKeyAgreementEncryptionConfiguration.KeyWrap.Always);
-    }
-    else {
-      final SAMLMetadataKeyAgreementEncryptionConfiguration samlEcKeyAgreementParams =
-          new SAMLMetadataKeyAgreementEncryptionConfiguration();
-      samlEcKeyAgreementParams.setMetadataUseKeyWrap(SAMLMetadataKeyAgreementEncryptionConfiguration.KeyWrap.Always);
-      samlEcKeyAgreementParams.setAlgorithm(ecConf.getAlgorithm());
-      samlEcKeyAgreementParams.setParameters(ecConf.getParameters());
-      keyAgreementEncryptionConfigurations.put("EC", samlEcKeyAgreementParams);
-    }
+    final SAMLMetadataKeyAgreementEncryptionConfiguration samlEcKeyAgreementParams =
+        new SAMLMetadataKeyAgreementEncryptionConfiguration();
+    samlEcKeyAgreementParams.setMetadataUseKeyWrap(SAMLMetadataKeyAgreementEncryptionConfiguration.KeyWrap.Always);
+    samlEcKeyAgreementParams.setAlgorithm(ecConf.getAlgorithm());
+    samlEcKeyAgreementParams.setParameters(ecConf.getParameters());
+    keyAgreementEncryptionConfigurations.put("EC", samlEcKeyAgreementParams);
     updatedConfig.setKeyAgreementConfigurations(keyAgreementEncryptionConfigurations);
 
     return updatedConfig;

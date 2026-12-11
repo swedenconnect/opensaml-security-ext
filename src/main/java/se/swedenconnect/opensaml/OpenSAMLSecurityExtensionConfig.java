@@ -19,6 +19,7 @@ import java.security.Security;
 
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.opensaml.core.config.ConfigurationService;
+import org.opensaml.xmlsec.EncryptionConfiguration;
 import org.opensaml.xmlsec.SecurityConfigurationSupport;
 import org.opensaml.xmlsec.SignatureSigningConfiguration;
 import org.slf4j.Logger;
@@ -61,7 +62,8 @@ public class OpenSAMLSecurityExtensionConfig implements OpenSAMLInitializerConfi
 
   /**
    * We don't know if a {@link OpenSAMLSecurityDefaultsConfig} object is sent to the initializer. Therefore, we always
-   * make sure that we extend OpenSAML's signature configuration with support for the RSA-PSS signing algorithms.
+   * make sure that we extend OpenSAML's signature configuration with support for the RSA-PSS signing algorithms, and
+   * that the encryption configuration always uses key wrap for EC key agreement.
    */
   @Override
   public void postInitialize() throws Exception {
@@ -70,6 +72,13 @@ public class OpenSAMLSecurityExtensionConfig implements OpenSAMLInitializerConfi
         ExtendedDefaultSecurityConfigurationBootstrap.buildDefaultSignatureSigningConfiguration(
             SecurityConfigurationSupport.getGlobalSignatureSigningConfiguration());
     ConfigurationService.register(SignatureSigningConfiguration.class, signingConfiguration);
+
+    final EncryptionConfiguration encryptionConfiguration =
+        SecurityConfigurationSupport.getGlobalEncryptionConfiguration();
+    if (encryptionConfiguration != null) {
+      ConfigurationService.register(EncryptionConfiguration.class,
+          ExtendedDefaultSecurityConfigurationBootstrap.patchEncryptionConfiguration(encryptionConfiguration, false));
+    }
   }
 
 }

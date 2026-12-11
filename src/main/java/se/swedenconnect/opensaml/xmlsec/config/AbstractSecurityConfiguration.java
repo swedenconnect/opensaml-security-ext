@@ -68,7 +68,7 @@ public abstract class AbstractSecurityConfiguration implements SecurityConfigura
     EncryptionConfiguration config = this.getDefaultEncryptionConfiguration();
     if (config != null) {
       log.debug("Returning encryption configuration for profile '{}'", this.getProfileName());
-      return ExtendedDefaultSecurityConfigurationBootstrap.patchEncryptionConfiguration(config, false);
+      return config;
     }
     log.debug("No default encryption configuration configured for security configuration '{}', using OpenSAML defaults",
         this.getProfileName());
@@ -79,21 +79,28 @@ public abstract class AbstractSecurityConfiguration implements SecurityConfigura
       log.warn("No EncryptionConfiguration object exists in OpenSAML configuration. Has OpenSAML been initialized?");
       log.debug("Using ExtendedDefaultSecurityConfigurationBootstrap to create encryption configuration");
 
-      config = ExtendedDefaultSecurityConfigurationBootstrap.buildDefaultEncryptionConfiguration();
+      return ExtendedDefaultSecurityConfigurationBootstrap.buildDefaultEncryptionConfiguration();
     }
 
-    return config;
+    // Patch a copy, so that the installed configuration is not modified.
+    return ExtendedDefaultSecurityConfigurationBootstrap.patchEncryptionConfiguration(config, true);
   }
 
   /**
-   * Returns the default encryption configuration for this instance.
+   * Returns the default encryption configuration for this instance. The configuration is patched so that EC key
+   * agreement always uses key wrap, see
+   * {@link ExtendedDefaultSecurityConfigurationBootstrap#patchEncryptionConfiguration}.
    *
    * @return default encryption configuration, or {@code null} if this security configuration object has not overridden
    *     the system defaults
    */
   protected final EncryptionConfiguration getDefaultEncryptionConfiguration() {
     if (this.defaultEncryptionConfiguration == null) {
-      this.defaultEncryptionConfiguration = this.createDefaultEncryptionConfiguration();
+      final EncryptionConfiguration config = this.createDefaultEncryptionConfiguration();
+      if (config != null) {
+        this.defaultEncryptionConfiguration =
+            ExtendedDefaultSecurityConfigurationBootstrap.patchEncryptionConfiguration(config, false);
+      }
     }
     return this.defaultEncryptionConfiguration;
   }
