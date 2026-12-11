@@ -24,6 +24,7 @@ import org.opensaml.core.xml.util.XMLObjectSupport;
 import org.opensaml.saml.saml2.core.Issuer;
 import org.opensaml.xmlsec.config.DecryptionParserPool;
 
+import net.shibboleth.shared.xml.ParserPool;
 import net.shibboleth.shared.xml.impl.BasicParserPool;
 
 import se.swedenconnect.opensaml.xmlsec.config.SAML2IntSecurityConfiguration;
@@ -92,6 +93,23 @@ public class OpenSAMLInitializerTest {
     finally {
       restoreProperty(OpenSAMLInitializer.ELEMENT_ATTRIBUTE_LIMIT_PROPERTY, limit);
       restoreProperty(OpenSAMLInitializer.MAX_ELEMENT_DEPTH_PROPERTY, depth);
+    }
+  }
+
+  @Test
+  public void testSetParserPoolAfterInitialization() throws Exception {
+    OpenSAMLInitializer.getInstance().initialize(
+        new OpenSAMLSecurityDefaultsConfig(new SAML2IntSecurityConfiguration()),
+        new OpenSAMLSecurityExtensionConfig());
+
+    final ParserPool original = XMLObjectProviderRegistrySupport.getParserPool();
+    try {
+      final ParserPool pool = OpenSAMLInitializer.createDefaultParserPool();
+      OpenSAMLInitializer.getInstance().setParserPool(pool);
+      Assertions.assertSame(pool, XMLObjectProviderRegistrySupport.getParserPool());
+    }
+    finally {
+      OpenSAMLInitializer.getInstance().setParserPool(original);
     }
   }
 

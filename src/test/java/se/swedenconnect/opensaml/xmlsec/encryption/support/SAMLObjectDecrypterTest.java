@@ -23,10 +23,15 @@ import org.opensaml.saml.saml2.core.Assertion;
 import org.opensaml.saml.saml2.core.EncryptedAssertion;
 import org.opensaml.saml.saml2.core.Response;
 import org.opensaml.security.x509.X509Credential;
+import org.opensaml.xmlsec.DecryptionParameters;
+import org.opensaml.xmlsec.encryption.support.DecryptionException;
+import org.opensaml.xmlsec.impl.BasicDecryptionConfiguration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 
 import se.swedenconnect.opensaml.OpenSAMLTestBase;
+
+import java.util.List;
 
 /**
  * Test cases for {@code SAMLObjectDecrypter}.
@@ -54,6 +59,8 @@ public class SAMLObjectDecrypterTest extends OpenSAMLTestBase {
     // The settings can not be changed after the first decryption
     Assertions.assertThrows(IllegalStateException.class, () -> decrypter.setPkcs11Workaround(true));
     Assertions.assertThrows(IllegalStateException.class, () -> decrypter.setPkcs11testMode(true));
+    Assertions.assertThrows(IllegalStateException.class, () -> decrypter.setBlacklistedAlgorithms(List.of()));
+    Assertions.assertThrows(IllegalStateException.class, () -> decrypter.setWhitelistedAlgorithms(List.of()));
   }
 
   @Test
@@ -73,6 +80,53 @@ public class SAMLObjectDecrypterTest extends OpenSAMLTestBase {
     final Assertion assertion = decrypter.decrypt(encryptedAssertion, Assertion.class);
     Assertions.assertNotNull(assertion);
     // System.out.println(SerializeSupport.prettyPrintXML(assertion.getDOM()));
+  }
+
+  @Test
+  public void testConstructors() throws Exception {
+    final X509Credential credential = loadKeyStoreCredential(
+        new ClassPathResource("sp-enc-cert.jks").getInputStream(), "secret", "eid", "secret");
+    final DecryptionParameters parameters = DecryptionUtils.createDecryptionParameters(credential);
+
+    final BasicDecryptionConfiguration configuration = new BasicDecryptionConfiguration();
+    configuration.setDataKeyInfoCredentialResolver(parameters.getDataKeyInfoCredentialResolver());
+    configuration.setKEKKeyInfoCredentialResolver(parameters.getKEKKeyInfoCredentialResolver());
+    configuration.setEncryptedKeyResolver(parameters.getEncryptedKeyResolver());
+    configuration.setExcludedAlgorithms(parameters.getExcludedAlgorithms());
+    configuration.setIncludedAlgorithms(parameters.getIncludedAlgorithms());
+
+    for (final SAMLObjectDecrypter decrypter : List.of(new SAMLObjectDecrypter(parameters),
+        new SAMLObjectDecrypter(configuration), new SAMLObjectDecrypter(List.of(credential)))) {
+      Assertions.assertNotNull(decrypter.decrypt(getEncryptedAssertion("encrypted-20180428.xml"), Assertion.class));
+    }
+  }
+
+  @Test
+  public void testWrongDestinationClass() throws Exception {
+    final X509Credential credential = loadKeyStoreCredential(
+        new ClassPathResource("sp-enc-cert.jks").getInputStream(), "secret", "eid", "secret");
+    final SAMLObjectDecrypter decrypter = new SAMLObjectDecrypter(credential);
+
+    final DecryptionException e = Assertions.assertThrows(DecryptionException.class,
+        () -> decrypter.decrypt(getEncryptedAssertion("encrypted-20180428.xml"), Response.class));
+    Assertions.assertTrue(e.getMessage().contains("Response"), e.getMessage());
+  }
+
+  @Test
+  public void testNoEncryptedData() throws Exception {
+    final X509Credential credential = loadKeyStoreCredential(
+        new ClassPathResource("sp-enc-cert.jks").getInputStream(), "secret", "eid", "secret");
+    final SAMLObjectDecrypter decrypter = new SAMLObjectDecrypter(credential);
+
+    final EncryptedAssertion encryptedAssertion =
+        (EncryptedAssertion) XMLObjectSupport.buildXMLObject(EncryptedAssertion.DEFAULT_ELEMENT_NAME);
+    Assertions.assertThrows(DecryptionException.class, () -> decrypter.decrypt(encryptedAssertion, Assertion.class));
+  }
+
+  private static EncryptedAssertion getEncryptedAssertion(final String resource) throws Exception {
+    final Response response = (Response) XMLObjectSupport.unmarshallFromInputStream(
+        XMLObjectProviderRegistrySupport.getParserPool(), new ClassPathResource(resource).getInputStream());
+    return response.getEncryptedAssertions().get(0);
   }
 
 }

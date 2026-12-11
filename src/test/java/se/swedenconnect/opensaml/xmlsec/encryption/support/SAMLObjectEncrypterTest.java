@@ -32,9 +32,11 @@ import org.opensaml.saml.saml2.metadata.EncryptionMethod;
 import org.opensaml.saml.saml2.metadata.EntityDescriptor;
 import org.opensaml.saml.saml2.metadata.IDPSSODescriptor;
 import org.opensaml.saml.saml2.metadata.KeyDescriptor;
+import org.opensaml.saml.saml2.metadata.SPSSODescriptor;
 import org.opensaml.security.credential.Credential;
 import org.opensaml.security.credential.UsageType;
 import org.opensaml.security.x509.impl.KeyStoreX509CredentialAdapter;
+import org.opensaml.xmlsec.algorithm.AlgorithmSupport;
 import org.opensaml.xmlsec.config.impl.DefaultSecurityConfigurationBootstrap;
 import org.opensaml.xmlsec.encryption.EncryptedData;
 import org.opensaml.xmlsec.encryption.MGF;
@@ -397,6 +399,72 @@ public class SAMLObjectEncrypterTest extends OpenSAMLTestBase {
 
     Assertions.assertEquals(CONTENTS, decryptedMsg);
 
+  }
+
+  //
+  // Tests that we fail if the peer metadata can not be found.
+  //
+  @Test
+  public void testNoPeerMetadata() throws Exception {
+    final XSString msg = (XSString) XMLObjectSupport.buildXMLObject(XSString.TYPE_NAME);
+    msg.setValue(CONTENTS);
+
+    // No metadata resolver
+    final SAMLObjectEncrypter encrypter1 = new SAMLObjectEncrypter();
+    Assertions.assertThrows(EncryptionException.class,
+        () -> encrypter1.encrypt(msg, new SAMLObjectEncrypter.Peer(ENTITY_ID)));
+
+    // The peer is not found by the metadata resolver
+    final SAMLObjectEncrypter encrypter2 = new SAMLObjectEncrypter(this.createMetadataResolver(
+        this.createMetadata(new MetadataCertificate("credentials/litsec_auth.crt", UsageType.ENCRYPTION))));
+    Assertions.assertThrows(EncryptionException.class,
+        () -> encrypter2.encrypt(msg, new SAMLObjectEncrypter.Peer("http://www.example.com/other")));
+  }
+
+  //
+  // Tests that we fail if the peer metadata has no SSO descriptor.
+  //
+  @Test
+  public void testNoSsoDescriptor() throws Exception {
+    final XSString msg = (XSString) XMLObjectSupport.buildXMLObject(XSString.TYPE_NAME);
+    msg.setValue(CONTENTS);
+
+    final EntityDescriptor ed =
+        (EntityDescriptor) XMLObjectSupport.buildXMLObject(EntityDescriptor.DEFAULT_ELEMENT_NAME);
+    ed.setEntityID(ENTITY_ID);
+
+    final SAMLObjectEncrypter encrypter = new SAMLObjectEncrypter();
+    Assertions.assertThrows(EncryptionException.class, () -> encrypter.encrypt(msg, new SAMLObjectEncrypter.Peer(ed)));
+  }
+
+  //
+  // Tests encryption for a Service Provider, and that null values to the setters are ignored.
+  //
+  @Test
+  public void testServiceProvider() throws Exception {
+    final XSString msg = (XSString) XMLObjectSupport.buildXMLObject(XSString.TYPE_NAME);
+    msg.setValue(CONTENTS);
+
+    final EntityDescriptor ed =
+        (EntityDescriptor) XMLObjectSupport.buildXMLObject(EntityDescriptor.DEFAULT_ELEMENT_NAME);
+    ed.setEntityID(ENTITY_ID);
+    final SPSSODescriptor d = (SPSSODescriptor) XMLObjectSupport.buildXMLObject(SPSSODescriptor.DEFAULT_ELEMENT_NAME);
+    d.addSupportedProtocol(SAMLConstants.SAML20P_NS);
+    d.getKeyDescriptors().add(
+        new MetadataCertificate("credentials/litsec_auth.crt", UsageType.ENCRYPTION).toKeyDescriptor());
+    ed.getRoleDescriptors().add(d);
+
+    final SAMLObjectEncrypter encrypter = new SAMLObjectEncrypter();
+    encrypter.setEncrypter(null);
+    encrypter.setDefaultEncryptionConfiguration(null);
+    encrypter.setAlgorithmRegistry(null);
+    encrypter.setAlgorithmRegistry(AlgorithmSupport.getGlobalAlgorithmRegistry());
+
+    final EncryptedData encryptedData = encrypter.encrypt(msg, new SAMLObjectEncrypter.Peer(ed),
+        ExtendedDefaultSecurityConfigurationBootstrap.buildDefaultEncryptionConfiguration());
+
+    Assertions.assertEquals(CONTENTS,
+        this.decrypt(encryptedData, new ClassPathResource("credentials/litsec_auth.jks"), "secret", "litsec_ab"));
   }
 
   private String decrypt(final EncryptedData encrypted, final Resource jks, final String password, final String alias)

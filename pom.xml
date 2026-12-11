@@ -110,7 +110,22 @@
         <version>${bc.version}</version>
       </dependency>
 
-      <!-- Stay on 1.22.x. The strict Base64 decoding in 1.23.0 breaks OpenSAML's Base64Support. -->
+      <!--
+        Stay on commons-codec 1.22.x.
+
+        OpenSAML decodes Base64 (certificates, keys, signature and cipher values) using Base64Support from
+        shib-support, which uses commons-codec with CodecPolicy.STRICT. In commons-codec 1.23.0, strict decoding no
+        longer accepts whitespace, such as the line breaks in Base64 values in XML, so decoding fails.
+
+        shib-support 9.3.0 (used by OpenSAML 5.3.0) can remove whitespace before decoding, but only if the system
+        property net.shibboleth.shared.codec.base64.sanitizeWhitespace is set to true. Base64Support reads the
+        property once, when the class is loaded, so this library can not set it reliably. It must be set by the
+        application at JVM startup.
+
+        Without the property, 21 of the tests in this project fail with commons-codec 1.23.0.
+
+        Move to a later version when shib-support handles whitespace by default.
+      -->
       <dependency>
         <groupId>commons-codec</groupId>
         <artifactId>commons-codec</artifactId>
@@ -222,7 +237,10 @@
       <version>${shib.support.version}</version>
     </dependency>
 
-    <!-- Declared directly so that consumers get 1.22.x instead of 1.23.0, see dependencyManagement. -->
+    <!--
+      Declared directly so that consumers of this library get commons-codec 1.22.x and not a later version that
+      breaks Base64 decoding in OpenSAML. See the comment under dependencyManagement.
+    -->
     <dependency>
       <groupId>commons-codec</groupId>
       <artifactId>commons-codec</artifactId>

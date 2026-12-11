@@ -33,8 +33,10 @@ import org.opensaml.saml.saml2.core.Issuer;
 import org.opensaml.saml.saml2.metadata.EntityDescriptor;
 import org.opensaml.saml.saml2.metadata.Extensions;
 import org.opensaml.saml.saml2.metadata.IDPSSODescriptor;
+import org.opensaml.saml.saml2.metadata.SPSSODescriptor;
 import org.opensaml.security.x509.X509Credential;
 import org.opensaml.xmlsec.SecurityConfigurationSupport;
+import org.opensaml.xmlsec.SignatureSigningConfiguration;
 import org.opensaml.xmlsec.signature.support.SignatureConstants;
 import org.springframework.core.io.ClassPathResource;
 
@@ -134,6 +136,54 @@ public class SAMLObjectSignerTest extends OpenSAMLTestBase {
         authnRequest.getSignature().getSignatureAlgorithm());
     Assertions.assertTrue(toString(authnRequest).contains(
         "<ds:DigestMethod Algorithm=\"" + SignatureConstants.ALGO_ID_DIGEST_SHA384 + "\""));
+  }
+
+  @Test
+  public void testNoConfigurations() throws Exception {
+    final X509Credential rsaCredential = OpenSAMLTestBase.loadKeyStoreCredential(
+        new ClassPathResource("rsakey.jks").getInputStream(), "Test1234", "key1", "Test1234");
+
+    // The global configuration is used
+    final AuthnRequest authnRequest = getMockAuthnRequest();
+    SAMLObjectSigner.sign(authnRequest, rsaCredential);
+    Assertions.assertEquals(SignatureConstants.ALGO_ID_SIGNATURE_RSA_SHA256,
+        authnRequest.getSignature().getSignatureAlgorithm());
+
+    // The global configuration is also used if the configuration is null
+    final EntityDescriptor metadata = this.createMetadata(null,
+        List.of(new SignatureAlgorithm(false, SignatureConstants.ALGO_ID_SIGNATURE_RSA_SHA512)));
+    final AuthnRequest authnRequest2 = getMockAuthnRequest();
+    SAMLObjectSigner.sign(authnRequest2, rsaCredential, null, metadata);
+    Assertions.assertEquals(SignatureConstants.ALGO_ID_SIGNATURE_RSA_SHA512,
+        authnRequest2.getSignature().getSignatureAlgorithm());
+  }
+
+  @Test
+  public void testUnknownAlgorithms() throws Exception {
+    final EntityDescriptor metadata = this.createMetadata(
+        List.of(new DigestAlgorithm(true, "http://www.example.com/unknown-digest")),
+        List.of(new SignatureAlgorithm(true, "http://www.example.com/unknown-signature")));
+
+    Assertions.assertNull(SAMLObjectSigner.getSignaturePreferences(metadata));
+  }
+
+  @Test
+  public void testServiceProviderMetadata() throws Exception {
+    final EntityDescriptor ed =
+        (EntityDescriptor) XMLObjectSupport.buildXMLObject(EntityDescriptor.DEFAULT_ELEMENT_NAME);
+    ed.setEntityID("http://www.dummy.com/sp");
+    final SPSSODescriptor d = (SPSSODescriptor) XMLObjectSupport.buildXMLObject(SPSSODescriptor.DEFAULT_ELEMENT_NAME);
+    d.addSupportedProtocol(SAMLConstants.SAML20P_NS);
+    final Extensions extensions = (Extensions) XMLObjectSupport.buildXMLObject(Extensions.DEFAULT_ELEMENT_NAME);
+    extensions.getUnknownXMLObjects().add(
+        new SignatureAlgorithm(true, SignatureConstants.ALGO_ID_SIGNATURE_RSA_SHA384).toSignatureMethod());
+    d.setExtensions(extensions);
+    ed.getRoleDescriptors().add(d);
+
+    final SignatureSigningConfiguration config = SAMLObjectSigner.getSignaturePreferences(ed);
+    Assertions.assertNotNull(config);
+    Assertions.assertEquals(List.of(SignatureConstants.ALGO_ID_SIGNATURE_RSA_SHA384), config.getSignatureAlgorithms());
+    Assertions.assertTrue(config.getSignatureReferenceDigestMethods().isEmpty());
   }
 
   /**
