@@ -28,6 +28,8 @@
 
 - Fixed RSA-OAEP decryption with HSM keys when MGF1 with SHA-224 is used. See [#124](https://github.com/swedenconnect/opensaml-security-ext/issues/124).
 
+- The test mode of the RSA-PSS signing workaround no longer produces invalid signatures for other RSA algorithms. See [#125](https://github.com/swedenconnect/opensaml-security-ext/issues/125).
+
 ### 4.2.3
 
 **Date:** 2026-10-30

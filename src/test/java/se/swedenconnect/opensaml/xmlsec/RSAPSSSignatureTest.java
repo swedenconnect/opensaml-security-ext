@@ -15,6 +15,8 @@
  */
 package se.swedenconnect.opensaml.xmlsec;
 
+import java.security.KeyPairGenerator;
+import java.security.PublicKey;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.Arrays;
@@ -25,6 +27,7 @@ import org.apache.xml.security.signature.XMLSignature;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -35,6 +38,7 @@ import org.opensaml.saml.saml2.core.AuthnRequest;
 import org.opensaml.saml.saml2.core.Issuer;
 import org.opensaml.security.SecurityException;
 import org.opensaml.security.credential.AbstractCredentialResolver;
+import org.opensaml.security.credential.BasicCredential;
 import org.opensaml.security.credential.Credential;
 import org.opensaml.security.x509.BasicX509Credential;
 import org.opensaml.security.x509.X509Credential;
@@ -97,6 +101,54 @@ public class RSAPSSSignatureTest extends OpenSAMLTestBase {
     Assertions.assertEquals(algorithm, authnRequest.getSignature().getSignatureAlgorithm());
 
     validate(authnRequest, rsaCredential.getEntityCertificate());
+  }
+
+  /**
+   * Tests that a non-PSS RSA signature is valid also in test mode.
+   *
+   * @throws Exception for test errors
+   */
+  @Test
+  public void signAndVerifyPkcs1InTestMode() throws Exception {
+    final X509Credential rsaCredential = OpenSAMLTestBase.loadKeyStoreCredential(
+        new ClassPathResource("rsakey.jks").getInputStream(), "Test1234", "key1", "Test1234");
+
+    final AuthnRequest authnRequest = getMockAuthnRequest();
+    sign(authnRequest, rsaCredential, XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256);
+
+    Assertions.assertEquals(XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256,
+        authnRequest.getSignature().getSignatureAlgorithm());
+    validate(authnRequest, rsaCredential.getEntityCertificate());
+  }
+
+  /**
+   * Tests that a signing credential without an RSA public key gives a {@link SignatureException}.
+   *
+   * @throws Exception for test errors
+   */
+  @Test
+  public void signWithoutRsaPublicKey() throws Exception {
+    final X509Credential rsaCredential = OpenSAMLTestBase.loadKeyStoreCredential(
+        new ClassPathResource("rsakey.jks").getInputStream(), "Test1234", "key1", "Test1234");
+
+    final BasicCredential noPublicKey =
+        new BasicCredential(rsaCredential.getPublicKey(), rsaCredential.getPrivateKey()) {
+          @Override
+          public PublicKey getPublicKey() {
+            return null;
+          }
+        };
+    final SignatureException e1 = Assertions.assertThrows(SignatureException.class,
+        () -> sign(getMockAuthnRequest(), noPublicKey, XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256_MGF1));
+    Assertions.assertEquals("No public key found in signing credential", e1.getMessage());
+
+    final KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+    generator.initialize(256);
+    final PublicKey ecPublicKey = generator.generateKeyPair().getPublic();
+    final BasicCredential ecPublic = new BasicCredential(ecPublicKey, rsaCredential.getPrivateKey());
+    final SignatureException e2 = Assertions.assertThrows(SignatureException.class,
+        () -> sign(getMockAuthnRequest(), ecPublic, XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256_MGF1));
+    Assertions.assertTrue(e2.getMessage().contains(ecPublicKey.getClass().getName()), e2.getMessage());
   }
 
   private static Stream<Arguments> algorithms() {
