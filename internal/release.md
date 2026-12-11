@@ -9,11 +9,13 @@ This is for maintainers. Only maintainers can create release tags.
 A release is made in three steps:
 
 1. [`internal/release.sh`](release.sh) sets the release version on a release branch, builds it,
-   updates the javadoc in `docs/javadoc`, commits it, pushes the branch, and puts the tag `vX.Y.Z`
-   on the release commit. Pushing that tag is what starts publishing.
+   updates the javadoc in `docs/javadoc`, stops so that you can update the release notes, commits
+   it, pushes the branch, and puts the tag `vX.Y.Z` on the release commit. Pushing that tag is what
+   starts publishing.
 2. You merge the release branch into `master`, through a pull request.
 3. [`internal/post-release-bump.sh`](post-release-bump.sh), run on an up to date `master`, opens the
-   next snapshot version on a new branch, which you then merge into `master` too.
+   next snapshot version on a new branch, adds a section for it to `docs/release-notes.md`, and you
+   then merge that branch into `master` too.
 
 The tag is created before the branch is merged, so the tag does not sit on a commit on `master` at
 the time it is made. That is fine. The tag keeps the released commit available whatever happens to
@@ -51,16 +53,18 @@ It does the release up to and including the tag, in one run:
 8. Builds the javadoc with `mvn -Prelease javadoc:javadoc`, so that the titles carry the release
    version, and replaces the contents of `docs/javadoc` with it. The `docs/javadoc/latest` directory
    is kept.
-9. Commits `pom.xml` and `docs/javadoc` as `build: X.Y.Z release`, and pushes the branch to
-   `origin`.
-10. Asks whether to create the tag and push it. If you say no the script stops here. The branch is
+9. Stops and asks you to update `docs/release-notes.md` with what is in the version, and to set its
+   date. Press Enter when you are done, or Ctrl+C to stop.
+10. Commits `pom.xml`, `docs/release-notes.md` and `docs/javadoc` as `build: X.Y.Z release`, and
+    pushes the branch to `origin`.
+11. Asks whether to create the tag and push it. If you say no the script stops here. The branch is
     pushed, there is no tag, and nothing is published. It prints the two commands you need to tag
     later.
-11. Creates the annotated tag `vX.Y.Z` on the release commit and pushes that one tag. This starts
+12. Creates the annotated tag `vX.Y.Z` on the release commit and pushes that one tag. This starts
     the Maven Central workflow
     ([`maven-central-deploy.yml`](../.github/workflows/maven-central-deploy.yml)) and the GitHub
     release workflow ([`github-release.yml`](../.github/workflows/github-release.yml)).
-12. Tells you to open a pull request from the branch into `master`, and to run
+13. Tells you to open a pull request from the branch into `master`, and to run
     `internal/post-release-bump.sh` on `master` once it is merged.
 
 Only the new tag is pushed, with `git push origin vX.Y.Z`. Nothing pushes all tags, so a tag you
@@ -84,8 +88,12 @@ git pull
 2. Checks that the version in `pom.xml` is a release version of the form X.Y.Z and not a snapshot.
 3. Suggests the next snapshot version, the released version with the last number raised by one
    and `-SNAPSHOT` added. You confirm it, or type another version as X.Y.Z.
-4. From `master` it creates a new branch named `bump/X_Y_Z` after the coming version.
-5. Sets the version in `pom.xml`, commits it as `build: bump version after X.Y.Z` and pushes the
+4. From `master` it creates a new branch named `build/X_Y_Z_bump` after the coming version, so the
+   bump to 4.2.5 is made on `build/4_2_5_bump`.
+5. Sets the version in `pom.xml`.
+6. Adds a section for the coming version at the top of `docs/release-notes.md`, with the date set to
+   not yet released. If the section is already there, it is left as it is.
+7. Commits `pom.xml` and `docs/release-notes.md` as `build: bump version after X.Y.Z` and pushes the
    branch.
 
 Then open a pull request from the bump branch into `master` and merge it. The bump branch holds no
