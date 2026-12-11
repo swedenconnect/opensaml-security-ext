@@ -64,6 +64,8 @@ import com.google.common.base.Strings;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import net.shibboleth.shared.resolver.ResolverException;
 
+import se.swedenconnect.opensaml.xmlsec.algorithm.ExtendedAlgorithmSupport;
+
 /**
  * An extension to OpenSAML's {@link Decrypter} class implementing a workaround for the problem that when using the
  * SunPKCS11 crypto provider OAEPPadding does not work.
@@ -423,18 +425,8 @@ public class Pkcs11Decrypter extends Decrypter {
    * @return {@code true} if the workaround should be used, and {@code false} otherwise
    */
   private boolean useOaepWorkaround(final EncryptedKey encryptedKey, final Key kek) {
-    return isRSAOAEP.test(encryptedKey) && (this.testMode || isP11PrivateKey(kek));
-  }
-
-  /**
-   * Predicate that tells whether the supplied {@link Key} is a PKCS#11 private key.
-   *
-   * @param key the key to test
-   * @return {@code true} if the supplied key is a PKCS#11 private key, and {@code false} otherwise
-   */
-  private static boolean isP11PrivateKey(final Key key) {
-    return "sun.security.pkcs11.P11Key$P11PrivateKey".equals(key.getClass().getName())
-        || "sun.security.pkcs11.P11Key$P11RSAPrivateKeyInternal".equals(key.getClass().getName());
+    return isRSAOAEP.test(encryptedKey)
+        && (this.testMode || ExtendedAlgorithmSupport.isPkcs11RsaPrivateKey(kek));
   }
 
 }

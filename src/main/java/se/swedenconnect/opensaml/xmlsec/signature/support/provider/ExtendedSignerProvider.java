@@ -199,19 +199,8 @@ public class ExtendedSignerProvider extends ApacheSantuarioSignerProviderImpl {
         ? xmlSignature.getSignedInfo().getSignatureMethodURI()
         : null;
 
-    return signingKey != null && "RSA".equals(signingKey.getAlgorithm())
-        && isP11PrivateKey(signingKey) && ExtendedAlgorithmSupport.isRSAPSS(signingAlgorithm);
-  }
-
-  /**
-   * Predicate that tells whether the supplied {@link Key} is a PKCS#11 private key.
-   *
-   * @param key the key to test
-   * @return {@code true} if the supplied key is a PKCS#11 private key, and {@code false} otherwise
-   */
-  private static boolean isP11PrivateKey(final Key key) {
-    return "sun.security.pkcs11.P11Key$P11PrivateKey".equals(key.getClass().getName())
-        || "sun.security.pkcs11.P11Key$P11RSAPrivateKeyInternal".equals(key.getClass().getName());
+    return ExtendedAlgorithmSupport.isPkcs11RsaPrivateKey(signingKey)
+        && ExtendedAlgorithmSupport.isRSAPSS(signingAlgorithm);
   }
 
   /**

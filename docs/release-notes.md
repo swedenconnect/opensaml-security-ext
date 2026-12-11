@@ -22,6 +22,8 @@
 
 - Encryption for EC keys now always uses key wrap, also when no security configuration profile is installed or when a custom profile is used. See [#121](https://github.com/swedenconnect/opensaml-security-ext/issues/121).
 
+- The HSM workarounds for RSA-PSS signing and RSA-OAEP decryption now detect all types of RSA keys from the Sun PKCS#11 provider. See [#122](https://github.com/swedenconnect/opensaml-security-ext/issues/122).
+
 ### 4.2.3
 
 **Date:** 2026-10-30

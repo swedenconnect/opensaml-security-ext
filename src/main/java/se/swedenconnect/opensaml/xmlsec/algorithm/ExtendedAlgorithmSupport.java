@@ -15,11 +15,15 @@
  */
 package se.swedenconnect.opensaml.xmlsec.algorithm;
 
+import java.security.Key;
+import java.security.PrivateKey;
+
 import org.apache.xml.security.signature.XMLSignature;
 import org.opensaml.xmlsec.algorithm.AlgorithmSupport;
 
 /**
- * OpenSAML's {@link AlgorithmSupport} class does not offer utility methods needed for RSA-PSS. This class adds this.
+ * OpenSAML's {@link AlgorithmSupport} class does not offer utility methods needed for RSA-PSS and for the PKCS#11
+ * workarounds. This class adds this.
  *
  * @author Martin Lindström (martin@idsec.se)
  * @author Stefan Santesson (stefan@idsec.se)
@@ -30,7 +34,7 @@ public final class ExtendedAlgorithmSupport {
    * Predicate that tells whether the supplied algorithm is an RSA-PSS algorithm.
    *
    * @param signatureAlgorithm the algorithm to test
-   * @return true if the algorithm is a RSA-PSS algorithm, and false otherwise
+   * @return true if the algorithm is a RSA-PSS algorithm, and false otherwise
    */
   public static boolean isRSAPSS(final String signatureAlgorithm) {
     return XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256_MGF1.equals(signatureAlgorithm)
@@ -42,6 +46,18 @@ public final class ExtendedAlgorithmSupport {
         || XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA3_384_MGF1.equals(signatureAlgorithm)
         || XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA3_512_MGF1.equals(signatureAlgorithm)
         || XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA3_224_MGF1.equals(signatureAlgorithm);
+  }
+
+  /**
+   * Predicate that tells whether the supplied key is an RSA private key from the Sun PKCS#11 provider.
+   *
+   * @param key the key to test (may be {@code null})
+   * @return {@code true} if the key is an RSA private key from the Sun PKCS#11 provider, and {@code false} otherwise
+   */
+  public static boolean isPkcs11RsaPrivateKey(final Key key) {
+    return key instanceof PrivateKey
+        && "RSA".equals(key.getAlgorithm())
+        && key.getClass().getName().startsWith("sun.security.pkcs11.");
   }
 
   // Hidden constructor.
