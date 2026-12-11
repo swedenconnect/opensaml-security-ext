@@ -114,7 +114,7 @@ public class RsaOaepMgf1Padding {
    */
   public byte[] pad(final byte[] data, final byte[] seed) throws BadPaddingException {
     if (data.length > this.dataMaxLen) {
-      throw new BadPaddingException("Too long data message for this RSA modulus (" + this.rsaModByteLen + " bits)");
+      throw new BadPaddingException("Too long data message for this RSA modulus (" + this.rsaModByteLen + " bytes)");
     }
 
     final int psLen = this.rsaModByteLen - data.length - (2 * this.hLen) - 2;

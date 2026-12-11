@@ -57,6 +57,10 @@ public class SAMLObjectSigner {
    * Note: If you have obtained the peer's prefered signature credentials, this configuration should be supplied first
    * ...
    * </p>
+   * <p>
+   * If no configurations are given, the global signature signing configuration is used. If configurations are given,
+   * the global configuration is not added.
+   * </p>
    *
    * @param object object to sign
    * @param signingCredentials signature credentials

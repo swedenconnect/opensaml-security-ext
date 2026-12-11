@@ -57,7 +57,7 @@ public class OpenSAMLInitializer {
   public static final int DEFAULT_MAX_ELEMENT_DEPTH = 25;
 
   /** Whether OpenSAML already has been initialized. */
-  private boolean initialized;
+  private volatile boolean initialized;
 
   /** The initializer may be assigned a configured parser pool. */
   private ParserPool parserPool;

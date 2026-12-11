@@ -135,7 +135,7 @@ public abstract class AbstractSecurityConfiguration implements SecurityConfigura
 
     if (config == null) {
       log.warn("No DecryptionConfiguration object exists in OpenSAML configuration. Has OpenSAML been initialized?");
-      log.debug("Using DefaultSecurityConfigurationBootstrap to create encryption configuration");
+      log.debug("Using DefaultSecurityConfigurationBootstrap to create decryption configuration");
 
       config = DefaultSecurityConfigurationBootstrap.buildDefaultDecryptionConfiguration();
     }

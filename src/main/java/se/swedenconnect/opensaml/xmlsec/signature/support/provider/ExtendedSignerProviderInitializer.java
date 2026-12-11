@@ -40,7 +40,7 @@ import org.slf4j.LoggerFactory;
  * may be on the classpath and if we want to have a particular one loaded (and cached) by the {@link Signer} class we
  * have to make sure that this one is before any other provider on the classpath. So, not an ideal case, but not a
  * problem since the only provider used in a default setup is {@link ApacheSantuarioSignerProviderImpl}. But since we
- * extend this class with workraounds for RSAPSS, we want to make sure that our {@link ExtendedSignerProvider} is loaded
+ * extend this class with workarounds for RSAPSS, we want to make sure that our {@link ExtendedSignerProvider} is loaded
  * before the default provider, no matter how the classpath looks.
  *
  * @author Martin Lindström (martin@idsec.se)

@@ -283,11 +283,6 @@ public class Pkcs11Decrypter extends Decrypter {
       throw new DecryptionException("Error when loading library native encrypted key representation", e);
     }
 
-    if (keysize == -1) {
-      log.debug("Keysize of private key is not known, will have to find corresponding certificate ...");
-
-    }
-
     try {
       final Key key = this.customizedDecryptKey(encKey, algorithm, kek, keysize);
       if (key == null) {
