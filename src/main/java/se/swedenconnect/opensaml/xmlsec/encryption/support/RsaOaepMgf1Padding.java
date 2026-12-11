@@ -36,6 +36,9 @@ import java.util.Random;
  * <p>
  * RSA-OAEP is widely used for securely encrypting data with RSA. It combines the use of hash functions and MGF1 to
  * provide semantic security against chosen plaintext attacks.
+ * </p>
+ *
+ * @author Martin Lindström (martin@idsec.se)
  */
 public class RsaOaepMgf1Padding {
 
@@ -138,6 +141,10 @@ public class RsaOaepMgf1Padding {
 
   /**
    * Removes the padding from the provided byte array, reversing the RSA-OAEP padding process.
+   * <p>
+   * In accordance with RFC 8017, Section 7.1.2, all checks of the decoded data are always made, and any failure gives
+   * the same error. This way, a caller cannot tell from the error, or from the time spent, which check that failed.
+   * </p>
    *
    * @param padded the input byte array containing padded data. Its length must match the expected padded size, and
    *     it must conform to RSA-OAEP padding structure, including the specified padding and data encoding.
@@ -146,24 +153,12 @@ public class RsaOaepMgf1Padding {
    *     mismatched lengths, incorrect padding format, or hash validation failures
    */
   public byte[] unpad(final byte[] padded) throws BadPaddingException {
+    // The length and the label do not depend on secret data, so these checks may fail early.
     if (padded.length != this.emLen) {
       throw new BadPaddingException(
           String.format("Decryption error. The padded array length (%d) is not the specified padded size (%d)",
               padded.length, this.emLen));
     }
-    if (padded[0] != 0) {
-      throw new BadPaddingException("First byte of padded data must be zero");
-    }
-    final byte[] maskedSeed = Arrays.copyOfRange(padded, 1, this.hLen + 1);
-    final byte[] maskedDb = Arrays.copyOfRange(padded, this.hLen + 1, padded.length);
-    final byte[] seedMask = this.mgf1.getMask(maskedDb, this.hLen);
-    final byte[] seed = PaddingOps.xor(maskedSeed, seedMask);
-    final byte[] dbMask = this.mgf1.getMask(seed, maskedDb.length);
-    final byte[] db = PaddingOps.xor(maskedDb, dbMask);
-    final byte[] pHash = Arrays.copyOfRange(db, 0, this.hLen);
-    final byte[] psAndData = Arrays.copyOfRange(db, this.hLen, db.length);
-    final byte[] data = this.getData(psAndData);
-    this.md.reset();
     final byte[] pInput;
     if (this.parameterSpec.getPSource() instanceof final PSource.PSpecified pSpecified) {
       pInput = pSpecified.getValue();
@@ -171,27 +166,40 @@ public class RsaOaepMgf1Padding {
     else {
       throw new BadPaddingException("Unsupported padding algorithm");
     }
-    final byte[] pHash2 = this.md.digest(pInput);
-    if (!Arrays.equals(pHash, pHash2)) {
-      throw new BadPaddingException("Padding error");
+    this.md.reset();
+    final byte[] lHash = this.md.digest(pInput);
+
+    final byte[] maskedSeed = Arrays.copyOfRange(padded, 1, this.hLen + 1);
+    final byte[] maskedDb = Arrays.copyOfRange(padded, this.hLen + 1, padded.length);
+    final byte[] seedMask = this.mgf1.getMask(maskedDb, this.hLen);
+    final byte[] seed = PaddingOps.xor(maskedSeed, seedMask);
+    final byte[] dbMask = this.mgf1.getMask(seed, maskedDb.length);
+    final byte[] db = PaddingOps.xor(maskedDb, dbMask);
+
+    // Run all checks without returning early ...
+    //
+    boolean error = padded[0] != 0;
+    error |= !MessageDigest.isEqual(lHash, Arrays.copyOfRange(db, 0, this.hLen));
+
+    // The label hash is followed by zero or more 0x00 bytes, a 0x01 byte and the data.
+    int onePos = -1;
+    for (int i = this.hLen; i < db.length; i++) {
+      final boolean isZero = db[i] == 0x00;
+      final boolean isOne = db[i] == 0x01;
+      if (onePos == -1) {
+        if (isOne) {
+          onePos = i;
+        }
+        else if (!isZero) {
+          error = true;
+        }
+      }
     }
-    return data;
-  }
+    error |= onePos == -1;
 
-  private byte[] getData(final byte[] psAndData) throws BadPaddingException {
-    int index = 0;
-
-    // Skip leading 0x00 bytes
-    while (index < psAndData.length && psAndData[index] == 0x00) {
-      index++;
+    if (error) {
+      throw new BadPaddingException("Decryption error");
     }
-
-    // Check if the next byte is 0x01
-    if (index >= psAndData.length || psAndData[index] != 0x01) {
-      throw new BadPaddingException("Padding structure is invalid. Expected a 0x01 byte after 0x00 bytes.");
-    }
-
-    // Return the data after 0x01
-    return Arrays.copyOfRange(psAndData, index + 1, psAndData.length);
+    return Arrays.copyOfRange(db, onePos + 1, db.length);
   }
 }

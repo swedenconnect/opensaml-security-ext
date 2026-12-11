@@ -18,12 +18,16 @@ package se.swedenconnect.opensaml.xmlsec.encryption.support;
 import org.bouncycastle.util.encoders.Hex;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import se.swedenconnect.opensaml.xmlsec.algorithm.PaddingOps;
+import se.swedenconnect.opensaml.xmlsec.signature.support.provider.padding.MGF1;
 
+import javax.crypto.BadPaddingException;
 import javax.crypto.Cipher;
 import javax.crypto.spec.OAEPParameterSpec;
 import javax.crypto.spec.PSource;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.spec.MGF1ParameterSpec;
@@ -39,6 +43,59 @@ class RsaOaepMgf1PaddingTest {
     this.testAgainstExternalPadding(this.getOaepParameterSpec("SHA-256", "SHA-1", null));
     this.testAgainstStandardOaepEcnryption(this.getOaepParameterSpec("SHA-256", "SHA-256", null));
     this.testAgainstExternalPadding(this.getOaepParameterSpec("SHA-256", "SHA-256", null));
+  }
+
+  @Test
+  void testUnpadErrorsAreNotDistinguishable() throws Exception {
+    final OAEPParameterSpec params = this.getOaepParameterSpec("SHA-256", "SHA-256", null);
+    final RsaOaepMgf1Padding padding = new RsaOaepMgf1Padding(params, 2048);
+    final byte[] message = "Test".getBytes();
+    final int hLen = 32;
+    final byte[] lHash = MessageDigest.getInstance("SHA-256").digest(new byte[0]);
+
+    // First byte is not zero ...
+    final byte[] badFirstByte = padding.pad(message);
+    badFirstByte[0] = 0x01;
+    assertDecryptionError(padding, badFirstByte);
+
+    // Wrong label ...
+    final RsaOaepMgf1Padding otherLabelPadding =
+        new RsaOaepMgf1Padding(this.getOaepParameterSpec("SHA-256", "SHA-256", "label"), 2048);
+    assertDecryptionError(otherLabelPadding, padding.pad(message));
+
+    // The byte after the zero padding is not 0x01 ...
+    final byte[] db = new byte[256 - hLen - 1];
+    System.arraycopy(lHash, 0, db, 0, hLen);
+    db[db.length - message.length - 1] = 0x02;
+    System.arraycopy(message, 0, db, db.length - message.length, message.length);
+    assertDecryptionError(padding, encode(db, new byte[hLen]));
+
+    // No 0x01 byte at all ...
+    final byte[] noSeparator = new byte[256 - hLen - 1];
+    System.arraycopy(lHash, 0, noSeparator, 0, hLen);
+    assertDecryptionError(padding, encode(noSeparator, new byte[hLen]));
+
+    // Sanity check of the encode helper: a correct DB is accepted.
+    final byte[] goodDb = new byte[256 - hLen - 1];
+    System.arraycopy(lHash, 0, goodDb, 0, hLen);
+    goodDb[goodDb.length - message.length - 1] = 0x01;
+    System.arraycopy(message, 0, goodDb, goodDb.length - message.length, message.length);
+    Assertions.assertArrayEquals(message, padding.unpad(encode(goodDb, new byte[hLen])));
+  }
+
+  private static void assertDecryptionError(final RsaOaepMgf1Padding padding, final byte[] padded) {
+    final BadPaddingException e = Assertions.assertThrows(BadPaddingException.class, () -> padding.unpad(padded));
+    Assertions.assertEquals("Decryption error", e.getMessage());
+  }
+
+  /**
+   * Masks the supplied DB and seed as in RSA-OAEP encoding (SHA-256 MGF1) and returns the encoded message.
+   */
+  private static byte[] encode(final byte[] db, final byte[] seed) throws Exception {
+    final MGF1 mgf1 = new MGF1(MessageDigest.getInstance("SHA-256"));
+    final byte[] maskedDb = PaddingOps.xor(db, mgf1.getMask(seed, db.length));
+    final byte[] maskedSeed = PaddingOps.xor(seed, mgf1.getMask(maskedDb, seed.length));
+    return PaddingOps.concatenate(new byte[] { 0x00 }, maskedSeed, maskedDb);
   }
 
   void testAgainstExternalPadding(final OAEPParameterSpec oaepParams) throws Exception {

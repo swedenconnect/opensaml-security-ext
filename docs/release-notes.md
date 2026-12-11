@@ -24,6 +24,8 @@
 
 - The HSM workarounds for RSA-PSS signing and RSA-OAEP decryption now detect all types of RSA keys from the Sun PKCS#11 provider. See [#122](https://github.com/swedenconnect/opensaml-security-ext/issues/122).
 
+- RSA-OAEP decryption with HSM keys no longer reveals, through its errors or its timing, which padding check failed. See [#123](https://github.com/swedenconnect/opensaml-security-ext/issues/123).
+
 ### 4.2.3
 
 **Date:** 2026-10-30
