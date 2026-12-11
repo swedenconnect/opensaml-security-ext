@@ -31,7 +31,9 @@ import org.opensaml.xmlsec.EncryptionParametersResolver;
 import org.opensaml.xmlsec.config.impl.DefaultSecurityConfigurationBootstrap;
 import org.opensaml.xmlsec.criterion.EncryptionConfigurationCriterion;
 import org.opensaml.xmlsec.encryption.EncryptedData;
+import org.opensaml.xmlsec.encryption.EncryptedKey;
 import org.opensaml.xmlsec.encryption.support.DataEncryptionParameters;
+import org.opensaml.xmlsec.encryption.support.DecryptionException;
 import org.opensaml.xmlsec.encryption.support.EncryptionConstants;
 import org.opensaml.xmlsec.encryption.support.KeyEncryptionParameters;
 import org.opensaml.xmlsec.encryption.support.RSAOAEPParameters;
@@ -45,6 +47,7 @@ import se.swedenconnect.opensaml.xmlsec.config.SAML2IntSecurityConfiguration;
 import java.security.Key;
 import java.security.interfaces.RSAPublicKey;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 
 /**
@@ -222,6 +225,204 @@ public class Pkcs11DecrypterTest extends OpenSAMLTestBase {
         ((RSAPublicKey) rsaCredential.getPublicKey()).getModulus().bitLength());
 
     Assertions.assertEquals("AES", key.getAlgorithm());
+  }
+
+  @Test
+  public void testDecryptKeyWithKek() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final EncryptedData encryptedData = encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+
+    final Pkcs11Decrypter decrypter = new Pkcs11Decrypter(DecryptionUtils.createDecryptionParameters(rsaCredential));
+    decrypter.setTestMode(true);
+
+    final Key key = decrypter.decryptKey(encryptedData.getKeyInfo().getEncryptedKeys().get(0),
+        encryptedData.getEncryptionMethod().getAlgorithm(), rsaCredential.getPrivateKey());
+    Assertions.assertEquals("AES", key.getAlgorithm());
+  }
+
+  @Test
+  public void testDecryptKeyWithKekNoMatchingCredential() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final EncryptedData encryptedData = encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+
+    // The key size of the KEK is found using the resolver, which only has another key ...
+    final Pkcs11Decrypter decrypter =
+        new Pkcs11Decrypter(DecryptionUtils.createDecryptionParameters(loadOtherRsaCredential()));
+    decrypter.setTestMode(true);
+
+    Assertions.assertThrows(DecryptionException.class,
+        () -> decrypter.decryptKey(encryptedData.getKeyInfo().getEncryptedKeys().get(0),
+            encryptedData.getEncryptionMethod().getAlgorithm(), rsaCredential.getPrivateKey()));
+  }
+
+  @Test
+  public void testDecryptNoMatchingCredential() throws Exception {
+    final EncryptedData encryptedData =
+        encrypt(loadRsaCredential(), EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+
+    final Pkcs11Decrypter decrypter =
+        new Pkcs11Decrypter(DecryptionUtils.createDecryptionParameters(loadOtherRsaCredential()));
+    decrypter.setTestMode(true);
+
+    Assertions.assertThrows(DecryptionException.class, () -> decrypter.decryptData(encryptedData));
+  }
+
+  @Test
+  public void testDecryptWithEcAndRsaCredentials() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final X509Credential ecCredential = OpenSAMLTestBase.loadKeyStoreCredential(
+        new ClassPathResource("eckey.jks").getInputStream(), "Test1234", "key1", "Test1234");
+    final EncryptedData encryptedData = encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+
+    // The EC credential is tried first, and fails, then the RSA credential is used
+    final Pkcs11Decrypter decrypter =
+        new Pkcs11Decrypter(DecryptionUtils.createDecryptionParameters(ecCredential, rsaCredential));
+    decrypter.setRootInNewDocument(true);
+    decrypter.setTestMode(true);
+
+    Assertions.assertEquals(VALUE, ((Issuer) decrypter.decryptData(encryptedData)).getValue());
+  }
+
+  @Test
+  public void testNoKekResolver() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final EncryptedData encryptedData = encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+    final DecryptionParameters params = DecryptionUtils.createDecryptionParameters(rsaCredential);
+
+    final Pkcs11Decrypter decrypter =
+        new Pkcs11Decrypter(params.getDataKeyInfoCredentialResolver(), null, params.getEncryptedKeyResolver());
+    decrypter.setTestMode(true);
+
+    Assertions.assertThrows(DecryptionException.class,
+        () -> decrypter.decryptKey(encryptedData.getKeyInfo().getEncryptedKeys().get(0),
+            encryptedData.getEncryptionMethod().getAlgorithm()));
+  }
+
+  @Test
+  public void testMissingAlgorithm() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final EncryptedData encryptedData = encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+
+    final Pkcs11Decrypter decrypter = new Pkcs11Decrypter(DecryptionUtils.createDecryptionParameters(rsaCredential));
+    decrypter.setTestMode(true);
+
+    final EncryptedKey encryptedKey =
+        encryptedData.getKeyInfo().getEncryptedKeys().get(0);
+    Assertions.assertThrows(DecryptionException.class, () -> decrypter.decryptKey(encryptedKey, ""));
+    Assertions.assertThrows(DecryptionException.class,
+        () -> decrypter.decryptKey(encryptedKey, "", rsaCredential.getPrivateKey(),
+            ((RSAPublicKey) rsaCredential.getPublicKey()).getModulus().bitLength()));
+  }
+
+  @Test
+  public void testOtherConstructors() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final DecryptionParameters params = DecryptionUtils.createDecryptionParameters(rsaCredential);
+
+    final Pkcs11Decrypter decrypter1 = new Pkcs11Decrypter(params.getDataKeyInfoCredentialResolver(),
+        params.getKEKKeyInfoCredentialResolver(), params.getEncryptedKeyResolver());
+    final Pkcs11Decrypter decrypter2 = new Pkcs11Decrypter(params.getDataKeyInfoCredentialResolver(),
+        params.getKEKKeyInfoCredentialResolver(), params.getEncryptedKeyResolver(),
+        params.getIncludedAlgorithms(), params.getExcludedAlgorithms());
+
+    for (final Pkcs11Decrypter decrypter : List.of(decrypter1, decrypter2)) {
+      decrypter.setRootInNewDocument(true);
+      decrypter.setTestMode(true);
+      final EncryptedData encryptedData =
+          encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+      Assertions.assertEquals(VALUE, ((Issuer) decrypter.decryptData(encryptedData)).getValue());
+    }
+  }
+
+  @Test
+  public void testJcaProvider() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final EncryptedData encryptedData = encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+
+    final Pkcs11Decrypter decrypter = new Pkcs11Decrypter(DecryptionUtils.createDecryptionParameters(rsaCredential));
+    decrypter.setRootInNewDocument(true);
+    decrypter.setTestMode(true);
+    decrypter.setJCAProviderName("SunJCE");
+
+    Assertions.assertEquals(VALUE, ((Issuer) decrypter.decryptData(encryptedData)).getValue());
+  }
+
+  @Test
+  public void testOaepParams() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final EncryptedData encryptedData = encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP11,
+        new RSAOAEPParameters(SignatureConstants.ALGO_ID_DIGEST_SHA256, EncryptionConstants.ALGO_ID_MGF1_SHA256,
+            "AQIDBA=="));
+    Assertions.assertNotNull(encryptedData.getKeyInfo().getEncryptedKeys().get(0).getEncryptionMethod()
+        .getOAEPparams());
+
+    final Pkcs11Decrypter decrypter = new Pkcs11Decrypter(DecryptionUtils.createDecryptionParameters(rsaCredential));
+    decrypter.setRootInNewDocument(true);
+    decrypter.setTestMode(true);
+
+    Assertions.assertEquals(VALUE, ((Issuer) decrypter.decryptData(encryptedData)).getValue());
+  }
+
+  @Test
+  public void testModifiedEncryptedKey() throws Exception {
+    final X509Credential rsaCredential = loadRsaCredential();
+    final EncryptedData encryptedData = encrypt(rsaCredential, EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP, null);
+
+    // Flip a bit in the encrypted key
+    final EncryptedKey encryptedKey =
+        encryptedData.getKeyInfo().getEncryptedKeys().get(0);
+    final byte[] cipherValue =
+        Base64.getMimeDecoder().decode(encryptedKey.getCipherData().getCipherValue().getValue());
+    cipherValue[cipherValue.length / 2] ^= 0x01;
+    encryptedKey.getCipherData().getCipherValue().setValue(Base64.getEncoder().encodeToString(cipherValue));
+
+    final Pkcs11Decrypter decrypter = new Pkcs11Decrypter(DecryptionUtils.createDecryptionParameters(rsaCredential));
+    decrypter.setTestMode(true);
+
+    Assertions.assertThrows(DecryptionException.class,
+        () -> decrypter.decryptKey(encryptedKey, encryptedData.getEncryptionMethod().getAlgorithm(),
+            rsaCredential.getPrivateKey(), ((RSAPublicKey) rsaCredential.getPublicKey()).getModulus().bitLength()));
+  }
+
+  private static X509Credential loadRsaCredential() throws Exception {
+    return OpenSAMLTestBase.loadKeyStoreCredential(
+        new ClassPathResource("rsakey.jks").getInputStream(), "Test1234", "key1", "Test1234");
+  }
+
+  private static X509Credential loadOtherRsaCredential() throws Exception {
+    return OpenSAMLTestBase.loadKeyStoreCredential(
+        new ClassPathResource("credentials/litsec_auth.jks").getInputStream(), "secret", "litsec_ab", "secret");
+  }
+
+  /**
+   * Encrypts an {@link Issuer} for the supplied credential.
+   *
+   * @param credential the recipient credential
+   * @param keyTransportAlgorithm the key transport algorithm
+   * @param oaepParameters RSA-OAEP parameters (may be {@code null})
+   * @return the encrypted data
+   * @throws Exception for errors
+   */
+  private static EncryptedData encrypt(final X509Credential credential, final String keyTransportAlgorithm,
+      final RSAOAEPParameters oaepParameters) throws Exception {
+    final Issuer issuer = (Issuer) XMLObjectSupport.buildXMLObject(Issuer.DEFAULT_ELEMENT_NAME);
+    issuer.setValue(VALUE);
+
+    final BasicX509Credential peerCredential = new BasicX509Credential(credential.getEntityCertificate());
+    peerCredential.setUsageType(UsageType.ENCRYPTION);
+
+    final BasicEncryptionConfiguration config =
+        DefaultSecurityConfigurationBootstrap.buildDefaultEncryptionConfiguration();
+    config.setKeyTransportEncryptionCredentials(List.of(peerCredential));
+    config.setKeyTransportEncryptionAlgorithms(List.of(keyTransportAlgorithm));
+
+    final EncryptionParameters params = new BasicEncryptionParametersResolver()
+        .resolveSingle(new CriteriaSet(new EncryptionConfigurationCriterion(config)));
+    if (oaepParameters != null) {
+      params.setRSAOAEPParameters(oaepParameters);
+    }
+    return new org.opensaml.xmlsec.encryption.support.Encrypter().encryptElement(
+        issuer, new DataEncryptionParameters(params), new KeyEncryptionParameters(params, "recipient"));
   }
 
 }

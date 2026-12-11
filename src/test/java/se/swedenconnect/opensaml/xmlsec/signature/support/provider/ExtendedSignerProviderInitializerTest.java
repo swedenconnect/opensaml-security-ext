@@ -67,6 +67,13 @@ public class ExtendedSignerProviderInitializerTest {
     }
   }
 
+  @Test
+  void testInitRestoresContextClassLoader() throws Exception {
+    final ClassLoader original = Thread.currentThread().getContextClassLoader();
+    new ExtendedSignerProviderInitializer().init();
+    Assertions.assertSame(original, Thread.currentThread().getContextClassLoader());
+  }
+
   private static Class<?> getFirstProvider(final ClassLoader loader) {
     return ServiceLoader.load(SignerProvider.class, loader).stream()
         .findFirst()
