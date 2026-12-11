@@ -26,6 +26,7 @@ import org.opensaml.core.xml.config.XMLObjectProviderRegistrySupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import net.shibboleth.shared.codec.Base64Support;
 import net.shibboleth.shared.component.ComponentInitializationException;
 import net.shibboleth.shared.xml.ParserPool;
 import net.shibboleth.shared.xml.impl.BasicParserPool;
@@ -106,6 +107,12 @@ public class OpenSAMLInitializer {
    * {@value #DECRYPTION_ELEMENT_ATTRIBUTE_LIMIT_PROPERTY} are not set when OpenSAML is initialized, they are set to
    * {@value #DEFAULT_ELEMENT_ATTRIBUTE_LIMIT}.
    * </p>
+   * <p>
+   * If the system property {@value Base64Support#SANITIZE_WHITESPACE_PROPERTY_NAME} is not set, it is set to
+   * {@code true}, so that {@link Base64Support} accepts whitespace in Base64 values with commons-codec 1.23.0 and later.
+   * {@link Base64Support} reads the property when the class is loaded, so if it has already been loaded, the setting
+   * has no effect and a warning is logged. To be safe, set the property at JVM startup.
+   * </p>
    *
    * @param customConfigs
    *          custom configuration of OpenSAML
@@ -130,6 +137,16 @@ public class OpenSAMLInitializer {
     setDefaultSystemProperty(ELEMENT_ATTRIBUTE_LIMIT_PROPERTY, String.valueOf(DEFAULT_ELEMENT_ATTRIBUTE_LIMIT));
     setDefaultSystemProperty(DECRYPTION_ELEMENT_ATTRIBUTE_LIMIT_PROPERTY,
         String.valueOf(DEFAULT_ELEMENT_ATTRIBUTE_LIMIT));
+
+    // Base64Support reads this property when the class is loaded. Accessing the constant does not load the class.
+    setDefaultSystemProperty(Base64Support.SANITIZE_WHITESPACE_PROPERTY_NAME, "true");
+    if (!Base64Support.sanitize) {
+      log.warn("Whitespace sanitizing in Base64Support is not active, Base64 values containing whitespace may fail to "
+              + "decode with commons-codec 1.23.0 or later - the system property '{}' is '{}', or Base64Support was "
+              + "loaded before it was set - set it to true at JVM startup",
+          Base64Support.SANITIZE_WHITESPACE_PROPERTY_NAME,
+          System.getProperty(Base64Support.SANITIZE_WHITESPACE_PROPERTY_NAME));
+    }
 
     log.debug("Initializing OpenSAML library...");
 

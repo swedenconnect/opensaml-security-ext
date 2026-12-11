@@ -57,6 +57,20 @@ OpenSAMLInitializer.getInstance().initialize(
 
 **Note**: The [eidas-opensaml](https://github.com/litsec/eidas-opensaml) library uses opensaml-security-ext. It defines `SecurityConfiguration` classes for eIDAS security configuration, one "strict" will small chances of interoperability and one "relaxed" that will actually work against a node using the CEF-software.
 
+
+### Base64 decoding and commons-codec
+
+OpenSAML decodes Base64 values, such as certificates, keys and signature values, using `Base64Support` from Shibboleth's shib-support library. From commons-codec 1.23.0, this decoding fails for Base64 values that contain whitespace, such as line breaks, which is common in XML.
+
+shib-support removes the whitespace before decoding if the system property `net.shibboleth.shared.codec.base64.sanitizeWhitespace` is set to `true`. `OpenSAMLInitializer` sets this property if it is not already set. However, `Base64Support` reads the property only once, when the class is loaded. If any code uses `Base64Support` before `OpenSAMLInitializer.initialize` is called, the setting has no effect, and a warning is logged.
+
+We therefore recommend that you set the property when the JVM is started:
+
+```
+-Dnet.shibboleth.shared.codec.base64.sanitizeWhitespace=true
+```
+
+
 ## Workarounds for the Sun PKCS#11 provider
 
 The standard Sun Java PKCS#11 provider does not support RSA-OAEP decryption which is a problem if the decryption key is stored in a HSM accessed through a PKCS#11 API. See this [Stack Overflow](https://stackoverflow.com/questions/23844694/bad-padding-exception-rsa-ecb-oaepwithsha-256andmgf1padding-in-pkcs11) article.
