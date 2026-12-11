@@ -18,6 +18,8 @@ package se.swedenconnect.opensaml.xmlsec.encryption.support;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.opensaml.core.xml.util.XMLObjectSupport;
 import org.opensaml.saml.saml2.core.Issuer;
 import org.opensaml.security.credential.UsageType;
@@ -105,6 +107,27 @@ public class Pkcs11DecrypterTest extends OpenSAMLTestBase {
 
   @Test
   public void testDecryptWithNewOaepAndSha256() throws Exception {
+    this.decryptWithNewOaep(EncryptionConstants.ALGO_ID_MGF1_SHA1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      EncryptionConstants.ALGO_ID_MGF1_SHA224,
+      EncryptionConstants.ALGO_ID_MGF1_SHA256,
+      EncryptionConstants.ALGO_ID_MGF1_SHA384,
+      EncryptionConstants.ALGO_ID_MGF1_SHA512 })
+  public void testDecryptWithNewOaepAndMgf(final String mgfAlgorithm) throws Exception {
+    this.decryptWithNewOaep(mgfAlgorithm);
+  }
+
+  /**
+   * Encrypts with RSA-OAEP (xmlenc11), SHA-256 as digest and the given MGF1 algorithm, and decrypts using the
+   * PKCS#11 workaround.
+   *
+   * @param mgfAlgorithm the MGF algorithm URI
+   * @throws Exception for errors
+   */
+  private void decryptWithNewOaep(final String mgfAlgorithm) throws Exception {
 
     // Create the XML object that should be encrypted.
     final Issuer encryptedObject = (Issuer) XMLObjectSupport.buildXMLObject(Issuer.DEFAULT_ELEMENT_NAME);
@@ -130,7 +153,7 @@ public class Pkcs11DecrypterTest extends OpenSAMLTestBase {
     params.setKeyTransportEncryptionAlgorithm(EncryptionConstants.ALGO_ID_KEYTRANSPORT_RSAOAEP11);
     final RSAOAEPParameters rsaoaepParameters = new RSAOAEPParameters(
         SignatureConstants.ALGO_ID_DIGEST_SHA256,
-        EncryptionConstants.ALGO_ID_MGF1_SHA1,
+        mgfAlgorithm,
         null);
     params.setRSAOAEPParameters(rsaoaepParameters);
 
