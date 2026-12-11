@@ -154,7 +154,8 @@ public class ExtendedDefaultSecurityConfigurationBootstrap extends DefaultSecuri
   }
 
   /**
-   * Extends {@link DefaultSecurityConfigurationBootstrap#buildDefaultEncryptionConfiguration()} with fixes for XXX.
+   * Extends {@link DefaultSecurityConfigurationBootstrap#buildDefaultEncryptionConfiguration()} so that EC key agreement
+   * always uses key wrap.
    *
    * @return a {@link BasicEncryptionConfiguration}
    */

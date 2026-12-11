@@ -209,6 +209,9 @@ public class SAMLObjectDecrypter {
    * @param pkcs11Workaround whether to run in PKCS11 workaround mode
    */
   public void setPkcs11Workaround(final boolean pkcs11Workaround) {
+    if (this.decrypter != null) {
+      throw new IllegalStateException("Object has already been initialized");
+    }
     this.pkcs11Workaround = pkcs11Workaround;
   }
 
@@ -218,6 +221,9 @@ public class SAMLObjectDecrypter {
    * @param pkcs11testMode test flag
    */
   public void setPkcs11testMode(final boolean pkcs11testMode) {
+    if (this.decrypter != null) {
+      throw new IllegalStateException("Object has already been initialized");
+    }
     this.pkcs11testMode = pkcs11testMode;
   }
 

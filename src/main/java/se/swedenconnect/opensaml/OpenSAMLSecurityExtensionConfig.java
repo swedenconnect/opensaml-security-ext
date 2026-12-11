@@ -28,7 +28,8 @@ import org.slf4j.LoggerFactory;
 import se.swedenconnect.opensaml.xmlsec.config.ExtendedDefaultSecurityConfigurationBootstrap;
 
 /**
- * Configuration that extends OpenSAML's signature support with RSA-PSS algorithms.
+ * Configuration that extends OpenSAML's signature support with RSA-PSS algorithms, makes EC key agreement always use
+ * key wrap, and installs the Bouncy Castle crypto provider if it is not already installed.
  *
  * @author Martin Lindström (martin@idsec.se)
  * @author Stefan Santesson (stefan@idsec.se)

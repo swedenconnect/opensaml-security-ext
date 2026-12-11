@@ -21,7 +21,9 @@ import java.math.BigInteger;
 import java.util.Objects;
 
 /**
- * Static data operations for PSS padding.
+ * Static data operations for RSA padding (PSS and OAEP).
+ *
+ * @author Martin Lindström (martin@idsec.se)
  */
 public class PaddingOps {
 

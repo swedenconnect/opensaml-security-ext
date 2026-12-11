@@ -50,6 +50,10 @@ public class SAMLObjectDecrypterTest extends OpenSAMLTestBase {
     final Assertion assertion = decrypter.decrypt(encryptedAssertion, Assertion.class);
     Assertions.assertNotNull(assertion);
     // System.out.println(SerializeSupport.prettyPrintXML(assertion.getDOM()));
+
+    // The settings can not be changed after the first decryption
+    Assertions.assertThrows(IllegalStateException.class, () -> decrypter.setPkcs11Workaround(true));
+    Assertions.assertThrows(IllegalStateException.class, () -> decrypter.setPkcs11testMode(true));
   }
 
   @Test
