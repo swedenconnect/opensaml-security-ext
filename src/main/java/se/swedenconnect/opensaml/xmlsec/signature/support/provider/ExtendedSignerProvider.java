@@ -20,8 +20,8 @@ import java.security.InvalidKeyException;
 import java.security.Key;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
 import java.security.interfaces.RSAPublicKey;
-import java.util.Optional;
 
 import javax.crypto.BadPaddingException;
 import javax.crypto.Cipher;
@@ -133,12 +133,12 @@ public class ExtendedSignerProvider extends ApacheSantuarioSignerProviderImpl {
 
       // Perform RSA-PSS padding ...
       //
-      final RSAPublicKey publicKey = (RSAPublicKey) signingCredential.getPublicKey();
-      if (publicKey == null) {
-        final String msg = "No RSA public key found in signing credential - Actual type is: %s"
-            .formatted(Optional.ofNullable(signingCredential.getPublicKey())
-                .map(k -> k.getClass().getName())
-                .orElse("null"));
+      final PublicKey credentialPublicKey = signingCredential.getPublicKey();
+      if (!(credentialPublicKey instanceof final RSAPublicKey publicKey)) {
+        final String msg = credentialPublicKey == null
+            ? "No public key found in signing credential"
+            : "No RSA public key found in signing credential - Actual type is: %s"
+                .formatted(credentialPublicKey.getClass().getName());
         log.error(msg);
         throw new SignatureException(msg);
       }
@@ -179,8 +179,8 @@ public class ExtendedSignerProvider extends ApacheSantuarioSignerProviderImpl {
    * {@link ApacheSantuarioSignerProviderImpl} process the call.
    * <p>
    * If the signing key is an RSA SunPKCS11 private key and the algorithm is an RSA-PSS algorithm we let our override
-   * take control. We can also force our implementation by setting the system property
-   * {@code se.swedenconnect.opensaml.xmlsec.signature.support.provider.ExtendedSignerProvider.testmode} to
+   * take control. We can also force our implementation for all RSA keys and RSA-PSS algorithms by setting the system
+   * property {@code se.swedenconnect.opensaml.xmlsec.signature.support.provider.ExtendedSignerProvider.testmode} to
    * {@code true}.
    * </p>
    *
@@ -192,15 +192,12 @@ public class ExtendedSignerProvider extends ApacheSantuarioSignerProviderImpl {
     if (signingKey != null && !"RSA".equals(signingKey.getAlgorithm())) {
       return false;
     }
-    if (this.isTestMode()) {
-      return true;
-    }
     final String signingAlgorithm = xmlSignature != null && xmlSignature.getSignedInfo() != null
         ? xmlSignature.getSignedInfo().getSignatureMethodURI()
         : null;
 
-    return ExtendedAlgorithmSupport.isPkcs11RsaPrivateKey(signingKey)
-        && ExtendedAlgorithmSupport.isRSAPSS(signingAlgorithm);
+    return ExtendedAlgorithmSupport.isRSAPSS(signingAlgorithm)
+        && (this.isTestMode() || ExtendedAlgorithmSupport.isPkcs11RsaPrivateKey(signingKey));
   }
 
   /**
