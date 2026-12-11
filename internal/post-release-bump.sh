@@ -3,12 +3,13 @@
 # Opens the next snapshot version after a release.
 #
 # Run it once the release branch has been merged into master, from an up to date master. The bump is
-# then made on a new bump/X_Y_Z branch, named after the coming version, and you merge that branch
-# into master afterwards. Run from any other branch, such as a release branch that is not merged yet,
+# then made on a new build/X_Y_Z_bump branch, named after the coming version, and you merge that
+# branch into master afterwards. Run from any other branch, such as a release branch that is not merged yet,
 # the bump is made on that branch.
 #
 # It reads the released version from pom.xml, suggests the next snapshot version and lets you
-# confirm it or enter another one, sets that version in pom.xml, commits and pushes the branch.
+# confirm it or enter another one, sets that version in pom.xml, adds a section for the coming version
+# to docs/release-notes.md, commits and pushes the branch.
 #
 # See internal/release.md.
 set -euo pipefail
@@ -27,12 +28,47 @@ bump_commit_message() {
   echo "build: bump version after $1"
 }
 
-# Prints the branch the bump is made on. From master that is a new bump/X_Y_Z branch, named after the
-# coming version, from any other branch it is that branch, which is then used as it is.
+# Adds a section for the given coming version at the top of the given release notes file, above the
+# first "### X.Y.Z" heading, with the date set to not yet released. If there is no such heading the
+# section is added after the "## Release Notes" heading. If the file already has a section for that
+# version it is left as it is.
+add_release_notes_section() {
+  local version="$1" file="$2" anchor tmp
+  if grep -qxF "### $version" "$file"; then
+    return 0
+  fi
+  if grep -qE '^### [0-9]+\.[0-9]+\.[0-9]+$' "$file"; then
+    anchor="version"
+  elif grep -qxF "## Release Notes" "$file"; then
+    anchor="title"
+  else
+    echo "Found no place for version $version in $file." >&2
+    return 1
+  fi
+  tmp="$(mktemp)"
+  awk -v version="$version" -v anchor="$anchor" '
+    function section() {
+      print "### " version
+      print ""
+      print "**Date:** _not yet released_"
+      print ""
+      print "-"
+      print ""
+    }
+    !done && anchor == "version" && /^### [0-9]+\.[0-9]+\.[0-9]+$/ { section(); done = 1 }
+    { print }
+    !done && anchor == "title" && /^## Release Notes$/ { print ""; section(); done = 1 }
+  ' "$file" > "$tmp"
+  cat "$tmp" > "$file"
+  rm -f "$tmp"
+}
+
+# Prints the branch the bump is made on. From master that is a new build/X_Y_Z_bump branch, named after
+# the coming version, from any other branch it is that branch, which is then used as it is.
 bump_branch_for() {
   local current_branch="$1" version="$2"
   if [ "$current_branch" = "$MAIN_BRANCH" ]; then
-    echo "bump/${version//./_}"
+    echo "build/${version//./_}_bump"
   else
     echo "$current_branch"
   fi
@@ -129,6 +165,11 @@ main() {
     exit 1
   fi
 
+  if ! grep -qxF "## Release Notes" "$RELEASE_NOTES"; then
+    echo "$RELEASE_NOTES has no \"## Release Notes\" heading, so the new version can not be added." >&2
+    exit 1
+  fi
+
   # The checks are done. From here on the repository is changed.
 
   if [ "$branch" != "$current_branch" ]; then
@@ -141,7 +182,10 @@ main() {
   echo "Setting the version to $snapshot_version in pom.xml ..."
   mvn --no-transfer-progress versions:set -DnewVersion="$snapshot_version" -DgenerateBackupPoms=false
 
-  git add -- pom.xml
+  echo "Adding version $version to $RELEASE_NOTES ..."
+  add_release_notes_section "$version" "$RELEASE_NOTES"
+
+  git add -- pom.xml "$RELEASE_NOTES"
   git commit -m "$(bump_commit_message "$released_version")"
 
   echo "Pushing '$branch' to $REMOTE ..."

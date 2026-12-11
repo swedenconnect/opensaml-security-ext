@@ -4,7 +4,8 @@
 #
 # The script works out the next version from the tags that exist, lets you confirm it or enter
 # another one, sets that version in pom.xml, builds the project, builds the javadoc and copies it to
-# docs/javadoc, commits, pushes the branch, tags the release commit and pushes the tag. Merging the
+# docs/javadoc, stops so that you can update the release notes, commits, pushes the branch, tags the
+# release commit and pushes the tag. Merging the
 # branch into master is left to you, and the next snapshot version is opened afterwards with
 # internal/post-release-bump.sh, run on master.
 #
@@ -19,6 +20,9 @@ set -euo pipefail
 REMOTE="origin"
 MAIN_BRANCH="master"
 WORKFLOW_URL="https://github.com/swedenconnect/opensaml-security-ext/actions/workflows/maven-central-deploy.yml"
+
+# The release notes.
+RELEASE_NOTES="docs/release-notes.md"
 
 # The directory, published by GitHub Pages, that holds the javadoc of the latest release.
 JAVADOC_DIR="docs/javadoc"
@@ -175,7 +179,12 @@ main() {
   echo "Building the javadoc and copying it to $JAVADOC_DIR ..."
   update_javadoc
 
-  git add -- pom.xml
+  echo
+  echo "== Release notes =="
+  echo "Update $RELEASE_NOTES with what is in version $version, and set its date, before you continue."
+  read -r -p "Press Enter once the release notes are updated (or Ctrl+C to stop here) ..." _
+
+  git add -- pom.xml "$RELEASE_NOTES"
   git add -A -- "$JAVADOC_DIR"
   git commit -m "$(release_commit_message "$version")"
 
